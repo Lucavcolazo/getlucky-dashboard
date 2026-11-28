@@ -112,8 +112,10 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
-  padding: clamp(1.25rem, 3vw, 2.5rem);
+  width: 100%;
   max-width: 1320px;
+  margin-inline: auto;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
 }
 
 .pagina__head {

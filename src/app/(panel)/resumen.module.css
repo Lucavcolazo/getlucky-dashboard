@@ -84,3 +84,70 @@
   margin-right: 0.5rem;
   color: var(--naranja-texto);
 }
+
+/* ---------- primeros pasos ---------- */
+
+.pasos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.paso {
+  display: grid;
+  gap: 0.35rem;
+  height: 100%;
+  padding: 1rem;
+  border-radius: var(--r-btn);
+  background: var(--crema);
+  border: 1.5px solid var(--linea-clara);
+  text-decoration: none;
+  transition: border-color 150ms ease, transform 160ms var(--ease-out);
+}
+
+.paso:hover {
+  border-color: var(--negro);
+  transform: translateY(-2px);
+}
+
+.pasoNum {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: 0.4rem;
+  border-radius: 8px;
+  background: var(--negro);
+  color: var(--crema);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.pasoTitulo {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.pasoTexto {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--texto-suave);
+}
+
+.pasos li[data-hecho='true'] .paso {
+  background: var(--ok-fondo);
+  border-color: transparent;
+}
+
+.pasos li[data-hecho='true'] .pasoNum {
+  background: var(--ok);
+}
+
+.pasos li[data-hecho='true'] .pasoTitulo {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  color: var(--texto-suave);
+}

@@ -15,7 +15,7 @@ const items = [
   { href: '/conexiones', label: 'Conexiones', icono: 'M9 15l6-6M10.5 6.5l1.8-1.8a4 4 0 0 1 5.7 5.7l-1.8 1.8M13.5 17.5l-1.8 1.8a4 4 0 0 1-5.7-5.7l1.8-1.8' },
 ];
 
-export function Sidebar({ email, demo, salir }: { email: string | null; demo: boolean; salir: () => Promise<void> }) {
+export function Sidebar({ demo, salir }: { demo: boolean; salir: () => Promise<void> }) {
   const pathname = usePathname();
   const [abierto, setAbierto] = useState(false);
 
@@ -74,14 +74,14 @@ export function Sidebar({ email, demo, salir }: { email: string | null; demo: bo
               <strong>Modo demo.</strong> Datos de ejemplo. Conectá Supabase para usar los tuyos.
             </p>
           ) : (
-            <>
-              <p className={styles.email}>{email}</p>
-              <form action={salir}>
-                <button type="submit" className={styles.salir}>
-                  Cerrar sesión
-                </button>
-              </form>
-            </>
+            <form action={salir}>
+              <button type="submit" className={styles.link}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 4h4.5a1.5 1.5 0 0 1 1.5 1.5v13a1.5 1.5 0 0 1-1.5 1.5H14M10 16l4-4-4-4M14 12H4" />
+                </svg>
+                Cerrar sesión
+              </button>
+            </form>
           )}
         </div>
       </aside>

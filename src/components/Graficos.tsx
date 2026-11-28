@@ -64,6 +64,17 @@ function TablaVista({ titulo, columnas, filas }: { titulo: string; columnas: str
   );
 }
 
+function SinDatos({ texto }: { texto: string }) {
+  return (
+    <div className={styles.sinDatos}>
+      <svg viewBox="0 0 120 48" aria-hidden="true">
+        <path d="M2 44 L30 34 L58 38 L86 18 L118 8" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="4 5" strokeLinecap="round" />
+      </svg>
+      <p>{texto}</p>
+    </div>
+  );
+}
+
 const ALTO = 240;
 const M = { arriba: 16, derecha: 64, abajo: 28, izquierda: 60 };
 
@@ -76,11 +87,13 @@ export function GraficoLinea({
   puntos,
   formato = 'plata',
   color = 'var(--naranja)',
+  vacio = 'Todavía no hay datos para mostrar.',
 }: {
   titulo: string;
   puntos: { label: string; valor: number }[];
   formato?: Formato;
   color?: string;
+  vacio?: string;
 }) {
   const [ref, ancho] = useAncho<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -102,6 +115,12 @@ export function GraficoLinea({
     const i = Math.round(((px - M.izquierda) / w) * (puntos.length - 1));
     setHover(Math.max(0, Math.min(ultimo, i)));
   };
+
+  if (puntos.every((p) => !p.valor)) return (
+      <div className={styles.grafico} ref={ref}>
+        <SinDatos texto={vacio} />
+      </div>
+    );
 
   return (
     <div className={styles.grafico} ref={ref}>
@@ -172,11 +191,13 @@ export function GraficoColumnas({
   categorias,
   series,
   formato = 'numero',
+  vacio = 'Todavía no hay datos para mostrar.',
 }: {
   titulo: string;
   categorias: string[];
   series: { nombre: string; color: string; valores: number[] }[];
   formato?: Formato;
+  vacio?: string;
 }) {
   const [ref, ancho] = useAncho<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -204,6 +225,12 @@ export function GraficoColumnas({
     const yt = yb - alto;
     return `M${x0},${yb} V${yt + r} Q${x0},${yt} ${x0 + r},${yt} H${x1 - r} Q${x1},${yt} ${x1},${yt + r} V${yb} Z`;
   };
+
+  if (series.every((s) => s.valores.every((v) => !v))) return (
+      <div className={styles.grafico} ref={ref}>
+        <SinDatos texto={vacio} />
+      </div>
+    );
 
   return (
     <div className={styles.grafico} ref={ref}>

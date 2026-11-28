@@ -54,7 +54,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
 
   return (
     <div className={styles.panel}>
-      <Sidebar email={email} demo={isDemo} salir={cerrarSesion} />
+      <Sidebar demo={isDemo} salir={cerrarSesion} />
       <main className={styles.contenido} id="contenido">
         {children}
       </main>

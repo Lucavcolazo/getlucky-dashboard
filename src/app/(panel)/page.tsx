@@ -30,6 +30,21 @@ export default async function ResumenPage() {
     },
   ].filter(Boolean) as { texto: string; href: string }[];
 
+  // Guía mientras el panel está vacío: desaparece cuando entra el primer pago.
+  const appConPlan = d.apps.find((a) => a.mp_plan_id);
+  const pasos = [
+    { titulo: 'Creá tu primera app', texto: 'Nombre, precio y una línea de qué resuelve.', hecho: d.apps.length > 0, href: '/apps/nueva' },
+    {
+      titulo: 'Creá su plan de cobro',
+      texto: 'Desde la app, un botón crea el plan en Mercado Pago y te da el link.',
+      hecho: Boolean(appConPlan),
+      href: d.apps[0] ? `/apps/${d.apps[0].id}` : '/apps',
+    },
+    { titulo: 'Mandá el link por MD', texto: 'Cuando alguien se suscribe, aparece solo en Clientes.', hecho: d.clientes.length > 0, href: '/clientes' },
+    { titulo: 'Recibí el primer pago', texto: 'Cada cobro mensual entra solo a Pagos.', hecho: d.pagos.some((p) => p.estado === 'aprobado'), href: '/pagos' },
+  ];
+  const mostrarPasos = !isDemo && !pasos.every((p) => p.hecho);
+
   return (
     <div className="pagina">
       <Encabezado
@@ -45,15 +60,44 @@ export default async function ResumenPage() {
         </Link>
       </Encabezado>
 
+      {mostrarPasos && (
+        <section className="bloque" aria-labelledby="t-pasos">
+          <div className="bloque__head">
+            <h2 id="t-pasos" className="bloque__titulo">
+              Primeros pasos
+            </h2>
+            <p className="bloque__sub">
+              {pasos.filter((p) => p.hecho).length} de {pasos.length}
+            </p>
+          </div>
+          <ol className={styles.pasos}>
+            {pasos.map((p, i) => (
+              <li key={p.titulo} data-hecho={p.hecho}>
+                <Link href={p.href} className={styles.paso}>
+                  <span className={styles.pasoNum} aria-hidden="true">
+                    {p.hecho ? '✓' : String(i + 1).padStart(2, '0')}
+                  </span>
+                  <span className={styles.pasoTitulo}>
+                    {p.titulo}
+                    <span className="sr-only">{p.hecho ? ' (hecho)' : ' (pendiente)'}</span>
+                  </span>
+                  <span className={styles.pasoTexto}>{p.texto}</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
       <section aria-label="Números del mes" className="grilla grilla--kpis">
-        <Kpi label="Ingreso mensual recurrente" valor={plata(r.mrr)} variacion={variacion(r.mrr, r.mrrAnterior)} destacado />
+        <Kpi label="Recurrente por mes" valor={plata(r.mrr)} variacion={variacion(r.mrr, r.mrrAnterior)} destacado />
         <Kpi label="Clientes activos" valor={numero(r.clientesActivos)} variacion={variacion(r.clientesActivos, r.clientesActivosAnterior)} />
         <Kpi label="Cobrado este mes" valor={plata(r.ingresosMes)} variacion={variacion(r.ingresosMes, r.ingresosMesAnterior)} />
         <Kpi label="Altas del mes" valor={numero(r.altasMes)} variacion={variacion(r.altasMes, r.altasMesAnterior)} />
         <Kpi
           label="Bajas del mes"
           valor={numero(r.bajasMes)}
-          detalle={`${porcentaje(r.churn)} de cancelación · ${plata(r.arpu)} por cliente`}
+          detalle={r.clientesActivos ? `${porcentaje(r.churn)} de cancelación · ${plata(r.arpu)} por cliente` : undefined}
         />
       </section>
 
@@ -65,7 +109,11 @@ export default async function ResumenPage() {
             </h2>
             <p className="bloque__sub">últimos 12 meses</p>
           </div>
-          <GraficoLinea titulo="Ingreso mensual recurrente" puntos={serie.map((p) => ({ label: mesCorto(p.mes), valor: p.mrr }))} />
+          <GraficoLinea
+            titulo="Ingreso mensual recurrente"
+            puntos={serie.map((p) => ({ label: mesCorto(p.mes), valor: p.mrr }))}
+            vacio="Cuando tengas la primera suscripción activa, acá vas a ver cómo crece el ingreso mes a mes."
+          />
         </section>
 
         <section className="bloque" aria-labelledby="t-actividad">
