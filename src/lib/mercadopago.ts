@@ -5,11 +5,21 @@ import type { EstadoPago, EstadoSuscripcion } from './types';
 
 const API = 'https://api.mercadopago.com';
 
+/** Error de la API de Mercado Pago, con el código HTTP (404 = el recurso no existe). */
+export class ErrorMp extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
 async function mp<T>(path: string): Promise<T> {
   const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
   if (!token) throw new Error('Falta MERCADOPAGO_ACCESS_TOKEN');
   const res = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
-  if (!res.ok) throw new Error(`Mercado Pago respondió ${res.status} en ${path}`);
+  if (!res.ok) throw new ErrorMp(`Mercado Pago respondió ${res.status} en ${path}`, res.status);
   return res.json() as Promise<T>;
 }
 

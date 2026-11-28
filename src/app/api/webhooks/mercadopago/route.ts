@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { firmaValida, procesarCobroSuscripcion, procesarPago, procesarSuscripcion } from '@/lib/mercadopago';
+import { ErrorMp, firmaValida, procesarCobroSuscripcion, procesarPago, procesarSuscripcion } from '@/lib/mercadopago';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 // Notificaciones de Mercado Pago. Configurá esta URL en
@@ -16,14 +16,24 @@ export async function POST(req: NextRequest) {
   }
   if (!dataId) return NextResponse.json({ ok: true, ignorado: 'sin id' });
 
+  const sb = supabaseAdmin();
   try {
-    const sb = supabaseAdmin();
     if (tipo === 'subscription_preapproval') await procesarSuscripcion(sb, dataId);
     else if (tipo === 'subscription_authorized_payment') await procesarCobroSuscripcion(sb, dataId);
     else if (tipo === 'payment') await procesarPago(sb, dataId);
     else return NextResponse.json({ ok: true, ignorado: tipo });
     return NextResponse.json({ ok: true });
   } catch (e) {
+    // Firma válida pero el recurso no existe en Mercado Pago: es la notificación de
+    // prueba del panel de Mercado Pago (trae un id inventado). Se registra y se responde OK.
+    if (e instanceof ErrorMp && e.status === 404) {
+      await sb.from('eventos').insert({
+        tipo: 'notificacion_prueba',
+        fuente: 'mercadopago',
+        descripcion: `Notificación de prueba recibida (${tipo || 'sin tipo'} ${dataId}): la conexión funciona`,
+      });
+      return NextResponse.json({ ok: true, prueba: true });
+    }
     console.error('[webhook mercadopago]', e);
     // 500 para que Mercado Pago reintente más tarde
     return NextResponse.json({ error: 'no se pudo procesar' }, { status: 500 });
