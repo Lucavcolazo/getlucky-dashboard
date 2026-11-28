@@ -1,6 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { FormApp } from '@/components/Formularios';
+import { Copiar } from '@/components/Copiar';
+import { FormApp, FormPlanMp } from '@/components/Formularios';
+import { estadoConexiones, isDemo } from '@/lib/config';
+import { linkSuscripcion } from '@/lib/mercadopago';
 import { GraficoColumnas } from '@/components/Graficos';
 import { ChipApp, ChipSuscripcion, Encabezado, Kpi } from '@/components/ui';
 import { colorDeApp } from '@/lib/colores';
@@ -44,6 +47,48 @@ export default async function AppPage({ params }: { params: Promise<{ id: string
         <Kpi label="Clientes activos" valor={numero(fila.activos)} />
         <Kpi label="Cobrado últimos 30 días" valor={plata(fila.ingresos30)} />
         <Kpi label="Bajas últimos 90 días" valor={numero(fila.bajas90)} />
+      </section>
+
+      <section className="bloque" aria-labelledby="t-mp">
+        <div className="bloque__head">
+          <h2 id="t-mp" className="bloque__titulo">
+            Cobro con Mercado Pago
+          </h2>
+          <span className={`chip ${app.mp_plan_id ? 'chip--ok' : 'chip--alerta'}`}>{app.mp_plan_id ? 'plan activo' : 'sin plan'}</span>
+        </div>
+        {app.mp_plan_id ? (
+          <div style={{ display: 'grid', gap: '0.75rem' }}>
+            <p className="bajada" style={{ marginTop: 0 }}>
+              Mandá este link por MD: el cliente se suscribe y cada cobro mensual entra solo al panel.
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem' }}>
+              <code style={{ padding: '0.35rem 0.6rem', borderRadius: 8, background: 'var(--neutro-fondo)', fontSize: '0.85rem', overflowWrap: 'anywhere' }}>
+                {linkSuscripcion(app.mp_plan_id)}
+              </code>
+              <Copiar texto={linkSuscripcion(app.mp_plan_id)} />
+              <a className="btn btn--borde btn--chico" href={linkSuscripcion(app.mp_plan_id)} target="_blank" rel="noopener">
+                Abrir
+              </a>
+            </div>
+            <p className="campo__ayuda">
+              Plan {app.mp_plan_id} · {plata(app.precio_mensual)} por mes. Si cambiás el precio, editalo también en Mercado Pago (o borrá el id y
+              creá un plan nuevo).
+            </p>
+          </div>
+        ) : isDemo ? (
+          <p className="bloque__sub">En modo demo no se crean planes.</p>
+        ) : estadoConexiones().mercadopago ? (
+          <div style={{ display: 'grid', gap: '0.75rem' }}>
+            <p className="bajada" style={{ marginTop: 0 }}>
+              Crea un plan de suscripción mensual de {plata(app.precio_mensual)} con el nombre de la app, y te da el link para compartir.
+            </p>
+            <FormPlanMp appId={app.id} />
+          </div>
+        ) : (
+          <p className="bloque__sub">
+            Cargá <code>MERCADOPAGO_ACCESS_TOKEN</code> en las variables de entorno para crear el plan desde acá.
+          </p>
+        )}
       </section>
 
       <section className="bloque" aria-labelledby="t-ing">

@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { isDemo } from './config';
+import { config, isDemo } from './config';
+import { crearPlan } from './mercadopago';
 import { supabaseServer } from './supabase/server';
 
 export interface Resultado {
@@ -91,6 +92,36 @@ export async function guardarApp(_: Resultado, f: FormData): Promise<Resultado> 
   await registrarEvento('app_nueva', `Nueva app: ${nombre}`);
   refrescar();
   redirect(`/apps/${data.id}`);
+}
+
+/** Crea el plan de suscripción de la app en Mercado Pago y guarda su id. */
+export async function crearPlanMercadoPago(_: Resultado, f: FormData): Promise<Resultado> {
+  if (isDemo) return DEMO;
+  if (!process.env.MERCADOPAGO_ACCESS_TOKEN) return { error: 'Falta cargar MERCADOPAGO_ACCESS_TOKEN en las variables de entorno.' };
+  const id = texto(f, 'id');
+  if (!id) return { error: 'Falta la app.' };
+
+  const sb = await supabaseServer();
+  const { data: app, error: e1 } = await sb.from('apps').select('id, nombre, precio_mensual, moneda, mp_plan_id').eq('id', id).single();
+  if (e1 || !app) return { error: 'No encontré esa app.' };
+  if (app.mp_plan_id) return { error: 'Esta app ya tiene un plan de Mercado Pago.' };
+  if (Number(app.precio_mensual) <= 0) return { error: 'Poné un precio mayor a cero antes de crear el plan.' };
+
+  try {
+    const plan = await crearPlan({
+      nombre: app.nombre,
+      precio: Number(app.precio_mensual),
+      moneda: app.moneda ?? 'ARS',
+      backUrl: config.landingUrl,
+    });
+    const { error } = await sb.from('apps').update({ mp_plan_id: plan.id }).eq('id', id);
+    if (error) return { error: `El plan se creó en Mercado Pago (${plan.id}) pero no se pudo guardar: ${error.message}` };
+    await registrarEvento('plan_mp', `Plan de Mercado Pago creado para ${app.nombre}`);
+    refrescar();
+    return { ok: 'Plan creado. Ya podés compartir el link de suscripción.' };
+  } catch (e) {
+    return { error: `Mercado Pago no aceptó el plan: ${e instanceof Error ? e.message : 'error desconocido'}` };
+  }
 }
 
 // ---------------------------------------------------------------------------

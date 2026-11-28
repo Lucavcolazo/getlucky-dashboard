@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import {
+  crearPlanMercadoPago,
   crearSuscripcion,
   guardarApp,
   guardarCliente,
@@ -72,6 +73,21 @@ export function FormApp({ app }: { app?: App }) {
       <Mensaje r={r} />
       <div>
         <Enviar>{app ? 'Guardar cambios' : 'Crear app'}</Enviar>
+      </div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+export function FormPlanMp({ appId }: { appId: string }) {
+  const [r, accion] = useActionState(crearPlanMercadoPago, {});
+  return (
+    <form action={accion} className="form">
+      <input type="hidden" name="id" value={appId} />
+      <Mensaje r={r} />
+      <div>
+        <Enviar>Crear plan en Mercado Pago</Enviar>
       </div>
     </form>
   );

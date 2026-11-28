@@ -3,6 +3,8 @@ export const config = {
   supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
   supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '',
   appUrl: process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
+  // a dónde vuelve el cliente después de suscribirse en Mercado Pago
+  landingUrl: process.env.NEXT_PUBLIC_LANDING_URL ?? 'https://getlucky-landing.netlify.app',
 };
 
 export const hasSupabase = Boolean(config.supabaseUrl && config.supabaseAnonKey);

@@ -13,6 +13,37 @@ async function mp<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** Link donde el cliente se suscribe a un plan (para mandarlo por MD o ponerlo en la landing). */
+export const linkSuscripcion = (planId: string) =>
+  `https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_plan_id=${encodeURIComponent(planId)}`;
+
+/**
+ * Crea un plan de suscripción mensual en Mercado Pago.
+ * https://www.mercadopago.com.ar/developers/es/reference/subscriptions/_preapproval_plan/post
+ */
+export async function crearPlan(datos: { nombre: string; precio: number; moneda: string; backUrl: string }) {
+  const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
+  if (!token) throw new Error('Falta MERCADOPAGO_ACCESS_TOKEN');
+  const res = await fetch(`${API}/preapproval_plan`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      reason: `${datos.nombre} · getLucky()`,
+      auto_recurring: {
+        frequency: 1,
+        frequency_type: 'months',
+        transaction_amount: datos.precio,
+        currency_id: datos.moneda,
+      },
+      back_url: datos.backUrl,
+    }),
+    cache: 'no-store',
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json?.message ?? `Mercado Pago respondió ${res.status}`);
+  return json as { id: string; init_point?: string };
+}
+
 /**
  * Verifica la firma x-signature de la notificación.
  * https://www.mercadopago.com.ar/developers/es/docs/your-integrations/notifications/webhooks
