@@ -16,6 +16,13 @@ export async function POST(req: NextRequest) {
   }
   if (!dataId) return NextResponse.json({ ok: true, ignorado: 'sin id' });
 
+  // Faltan variables: se avisa claro (solo llega acá quien tiene la firma, o sea Mercado Pago).
+  const faltan = ['SUPABASE_SERVICE_ROLE_KEY', 'MERCADOPAGO_ACCESS_TOKEN'].filter((k) => !process.env[k]);
+  if (faltan.length) {
+    console.error('[webhook mercadopago] faltan variables:', faltan.join(', '));
+    return NextResponse.json({ error: 'configuración incompleta', faltan }, { status: 500 });
+  }
+
   const sb = supabaseAdmin();
   try {
     if (tipo === 'subscription_preapproval') await procesarSuscripcion(sb, dataId);
@@ -35,7 +42,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, prueba: true });
     }
     console.error('[webhook mercadopago]', e);
-    // 500 para que Mercado Pago reintente más tarde
-    return NextResponse.json({ error: 'no se pudo procesar' }, { status: 500 });
+    // 500 para que Mercado Pago reintente más tarde; el detalle ayuda a encontrar el problema
+    const detalle = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String(e.message) : 'error desconocido';
+    return NextResponse.json({ error: 'no se pudo procesar', detalle }, { status: 500 });
   }
 }
