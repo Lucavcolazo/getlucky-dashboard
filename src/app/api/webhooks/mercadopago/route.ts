@@ -23,27 +23,42 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'configuración incompleta', faltan }, { status: 500 });
   }
 
-  const sb = supabaseAdmin();
+  let sb: ReturnType<typeof supabaseAdmin> | null = null;
   try {
+    sb = supabaseAdmin();
     if (tipo === 'subscription_preapproval') await procesarSuscripcion(sb, dataId);
     else if (tipo === 'subscription_authorized_payment') await procesarCobroSuscripcion(sb, dataId);
     else if (tipo === 'payment') await procesarPago(sb, dataId);
     else return NextResponse.json({ ok: true, ignorado: tipo });
     return NextResponse.json({ ok: true });
   } catch (e) {
-    // Firma válida pero el recurso no existe en Mercado Pago: es la notificación de
-    // prueba del panel de Mercado Pago (trae un id inventado). Se registra y se responde OK.
-    if (e instanceof ErrorMp && e.status === 404) {
-      await sb.from('eventos').insert({
+    const prueba = body.live_mode === false;
+
+    // Firma válida pero Mercado Pago no encuentra el recurso: es la notificación de prueba
+    // (trae un id inventado como 123456). Se registra y se responde OK.
+    if (e instanceof ErrorMp && (e.status === 404 || (prueba && e.status >= 400 && e.status < 500))) {
+      // El pago de prueba no es de tu cuenta, así que Mercado Pago puede responder 404 o 401.
+      // El estado real del token se ve en Conexiones.
+      const aviso = e.status === 404 ? '' : ` Mercado Pago respondió ${e.status} al buscar el pago de prueba; el estado del token se ve en Conexiones.`;
+      await sb?.from('eventos').insert({
         tipo: 'notificacion_prueba',
         fuente: 'mercadopago',
-        descripcion: `Notificación de prueba recibida (${tipo || 'sin tipo'} ${dataId}): la conexión funciona`,
+        descripcion: `Notificación de prueba recibida (${tipo || 'sin tipo'} ${dataId}): la firma es válida.${aviso}`,
       });
       return NextResponse.json({ ok: true, prueba: true });
     }
+
     console.error('[webhook mercadopago]', e);
-    // 500 para que Mercado Pago reintente más tarde; el detalle ayuda a encontrar el problema
     const detalle = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String(e.message) : 'error desconocido';
+    // queda en la actividad del panel para verlo sin entrar a Netlify
+    await sb
+      ?.from('eventos')
+      .insert({ tipo: 'webhook_error', fuente: 'mercadopago', descripcion: `Error del webhook (${tipo} ${dataId}): ${detalle}` })
+      .then(
+        () => undefined,
+        () => undefined,
+      );
+    // 500 para que Mercado Pago reintente más tarde
     return NextResponse.json({ error: 'no se pudo procesar', detalle }, { status: 500 });
   }
 }

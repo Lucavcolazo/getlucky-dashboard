@@ -23,6 +23,31 @@ async function mp<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/**
+ * Verifica el Access Token preguntándole a Mercado Pago de quién es.
+ * Devuelve la cuenta (apodo y país) o el motivo del rechazo. No expone el token.
+ */
+export async function verificarToken(): Promise<
+  { ok: true; cuenta: string; produccion: boolean } | { ok: false; motivo: string }
+> {
+  const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
+  if (!token) return { ok: false, motivo: 'no está cargado' };
+  try {
+    const res = await fetch(`${API}/users/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      next: { revalidate: 300 },
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, motivo: `Mercado Pago respondió ${res.status}${json?.message ? `: ${json.message}` : ''}` };
+    const cuenta = [json.nickname, json.site_id].filter(Boolean).join(' · ') || `usuario ${json.id}`;
+    // los tokens de prueba empiezan con TEST- o pertenecen a usuarios de prueba (nickname TEST...)
+    const produccion = !token.startsWith('TEST-') && !String(json.nickname ?? '').toUpperCase().startsWith('TEST');
+    return { ok: true, cuenta, produccion };
+  } catch (e) {
+    return { ok: false, motivo: e instanceof Error ? e.message : 'no se pudo conectar' };
+  }
+}
+
 /** Link donde el cliente se suscribe a un plan (para mandarlo por MD o ponerlo en la landing). */
 export const linkSuscripcion = (planId: string) =>
   `https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_plan_id=${encodeURIComponent(planId)}`;

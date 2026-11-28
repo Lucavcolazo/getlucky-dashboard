@@ -3,6 +3,7 @@ import { Encabezado } from '@/components/ui';
 import { config, estadoConexiones, isDemo } from '@/lib/config';
 import { getDatos } from '@/lib/data';
 import { hace } from '@/lib/format';
+import { verificarToken } from '@/lib/mercadopago';
 import styles from './conexiones.module.css';
 
 export const metadata = { title: 'Conexiones' };
@@ -31,6 +32,7 @@ export default async function ConexionesPage() {
   const webhook = `${config.appUrl.replace(/\/$/, '')}/api/webhooks/mercadopago`;
   const ultimoMp = d.eventos.find((e) => e.fuente === 'mercadopago');
   const appsConPlan = d.apps.filter((a) => a.mp_plan_id).length;
+  const token = c.mercadopago && !isDemo ? await verificarToken() : null;
 
   return (
     <div className="pagina">
@@ -77,6 +79,24 @@ export default async function ConexionesPage() {
           </div>
           <Estado ok={c.mercadopago && c.mercadopagoSecret} si="conectado" no={c.mercadopago ? 'falta la clave del webhook' : 'sin conectar'} />
         </div>
+
+        {token && (
+          <p className={`aviso ${token.ok && token.produccion ? 'aviso--ok' : 'aviso--error'}`} role="status">
+            {token.ok ? (
+              token.produccion ? (
+                <>
+                  Access Token válido: cuenta <strong>{token.cuenta}</strong>.
+                </>
+              ) : (
+                <>
+                  El Access Token es de <strong>prueba</strong> ({token.cuenta}). Para cobrar de verdad usá el de producción.
+                </>
+              )
+            ) : (
+              <>Mercado Pago rechazó el Access Token: {token.motivo}. Revisá que sea el de producción y que esté completo.</>
+            )}
+          </p>
+        )}
 
         <div className={styles.webhook}>
           <p className="etiqueta">url del webhook</p>
