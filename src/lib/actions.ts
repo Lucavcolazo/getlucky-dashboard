@@ -240,6 +240,39 @@ export async function darLicenciaManual(_: Resultado, f: FormData): Promise<Resu
   }
 }
 
+/**
+ * Borrar una app (por ejemplo, una de prueba). Borra también sus licencias; los pagos
+ * quedan registrados pero sin app. Si tiene suscripciones, no deja.
+ */
+export async function borrarApp(_: Resultado, f: FormData): Promise<Resultado> {
+  const bloqueo = await guardia();
+  if (bloqueo) return bloqueo;
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return { error: 'Falta SUPABASE_SERVICE_ROLE_KEY en las variables de entorno.' };
+  const id = texto(f, 'id');
+  if (!id) return { error: 'Falta la app.' };
+
+  const sb = supabaseAdmin();
+  const { data: app } = await sb.schema('core').from('apps').select('id, slug, nombre').eq('id', id).maybeSingle();
+  if (!app) return { error: 'No encontré esa app.' };
+  if (texto(f, 'confirmacion') !== app.slug) return { error: `Escribí ${app.slug} para confirmar.` };
+
+  const { count: subs } = await sb.from('suscripciones').select('id', { head: true, count: 'exact' }).eq('app_id', app.id);
+  if (subs) return { error: `Tiene ${subs} suscripciones cargadas: no se puede borrar.` };
+
+  const { data: lics, error: e1 } = await sb.schema('core').from('licencias').delete().eq('app', app.slug).select('id');
+  if (e1) return { error: `No pude borrar sus licencias: ${e1.message}` };
+  const { error } = await sb.schema('core').from('apps').delete().eq('id', app.id);
+  if (error) return { error: `No pude borrar la app: ${error.message}` };
+
+  await sb.from('eventos').insert({
+    tipo: 'app_borrada',
+    fuente: 'manual',
+    descripcion: `App borrada: ${app.nombre}${lics?.length ? ` (con ${lics.length} ${lics.length === 1 ? 'licencia' : 'licencias'})` : ''}`,
+  });
+  refrescar();
+  redirect('/apps');
+}
+
 /** Revocar licencia (reembolsos). La licencia queda como reembolsada, no se borra. */
 export async function revocarLicencia(_: Resultado, f: FormData): Promise<Resultado> {
   const bloqueo = await guardia();

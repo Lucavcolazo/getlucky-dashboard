@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Copiar } from '@/components/Copiar';
-import { FormApp, FormCheckoutPrueba, FormPlanMp } from '@/components/Formularios';
+import { BotonBorrarApp, FormApp, FormCheckoutPrueba, FormPlanMp } from '@/components/Formularios';
 import { GraficoColumnas } from '@/components/Graficos';
 import { ChipApp, ChipLicencia, Encabezado, Kpi } from '@/components/ui';
 import { colorDeApp } from '@/lib/colores';
@@ -202,6 +202,21 @@ POST ${api}/api/estado-compra
             </h2>
           </div>
           <FormApp app={app} suscripciones={suscripcionesActivas} />
+          {!isDemo && (
+            <div style={{ marginTop: '1.75rem', paddingTop: '1.25rem', borderTop: '1px solid var(--linea-clara)', display: 'grid', gap: '0.6rem' }}>
+              <p className="etiqueta">// borrar</p>
+              <p className="campo__ayuda" style={{ margin: 0 }}>
+                Para apps de prueba o que no van a salir. Si solo querés dejar de venderla, desmarcá &quot;Activa&quot;.
+              </p>
+              <div>
+                <BotonBorrarApp
+                  app={app}
+                  licencias={licencias.length}
+                  pagos={d.pagos.filter((p) => p.app_id === app.id).length}
+                />
+              </div>
+            </div>
+          )}
         </section>
       </div>
     </div>

@@ -11,6 +11,7 @@ import {
   guardarCliente,
   registrarPago,
   revocarLicencia,
+  borrarApp,
   type Resultado,
 } from '@/lib/actions';
 import type { App, Cliente } from '@/lib/types';
@@ -34,11 +35,19 @@ function EnviarBorde({ children }: { children: React.ReactNode }) {
   );
 }
 
-function EnviarPeligro({ children }: { children: React.ReactNode }) {
+function EnviarPeligro({
+  children,
+  disabled = false,
+  pendiente = 'Revocando…',
+}: {
+  children: React.ReactNode;
+  disabled?: boolean;
+  pendiente?: string;
+}) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" className="btn btn--peligro btn--chico" disabled={pending}>
-      {pending ? 'Revocando…' : children}
+    <button type="submit" className="btn btn--peligro btn--chico" disabled={pending || disabled}>
+      {pending ? pendiente : children}
     </button>
   );
 }
@@ -197,6 +206,57 @@ export function FormDarLicencia({ apps, email, appId }: { apps: App[]; email?: s
 }
 
 // ---------------------------------------------------------------------------
+
+/** Borrar app con confirmación: hay que escribir el identificador. */
+export function BotonBorrarApp({ app, licencias, pagos }: { app: App; licencias: number; pagos: number }) {
+  const [r, accion] = useActionState(borrarApp, {});
+  const [confirmar, setConfirmar] = useState(false);
+  const [texto, setTexto] = useState('');
+
+  if (!confirmar) {
+    return (
+      <button type="button" className="btn btn--borde btn--chico" onClick={() => setConfirmar(true)}>
+        Borrar app
+      </button>
+    );
+  }
+  return (
+    <form action={accion} className="confirmar" aria-label={`Confirmar borrar ${app.nombre}`}>
+      <input type="hidden" name="id" value={app.id} />
+      <p className="confirmar__texto">
+        Se borra {app.nombre}
+        {licencias > 0 && (
+          <>
+            {' '}
+            y sus <strong>{licencias} {licencias === 1 ? 'licencia' : 'licencias'}</strong>: quien la tenga pierde el acceso
+          </>
+        )}
+        .{pagos > 0 && ` Los ${pagos} pagos quedan registrados, pero sin app.`} No se puede deshacer.
+      </p>
+      <div className="campo">
+        <label htmlFor="borrar-confirmacion">
+          escribí <code>{app.slug}</code> para confirmar
+        </label>
+        <input
+          id="borrar-confirmacion"
+          name="confirmacion"
+          autoComplete="off"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+        />
+      </div>
+      <Mensaje r={r} />
+      <div className="confirmar__botones">
+        <EnviarPeligro disabled={texto !== app.slug} pendiente="Borrando…">
+          Borrar para siempre
+        </EnviarPeligro>
+        <button type="button" className="btn btn--borde btn--chico" onClick={() => setConfirmar(false)}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
 
 /** Revocar con confirmación: primero pregunta, después revoca. */
 export function BotonRevocar({ licenciaId, email, app }: { licenciaId: string; email: string; app: string }) {
