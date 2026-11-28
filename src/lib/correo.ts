@@ -6,7 +6,10 @@ import nodemailer, { type Transporter } from 'nodemailer';
 // Mails propios de getLucky(), por el SMTP de Gmail (contraseña de aplicación).
 // Variables: SMTP_USER y SMTP_PASS. Solo en el servidor.
 
-const REMITENTE = 'getLucky() <luckylab00@gmail.com>';
+// El remitente es la misma cuenta de SMTP_USER (Gmail no deja mandar como otra dirección).
+// No se escribe el mail en el código: Netlify frena el deploy si encuentra el valor de una
+// variable de entorno en el repo.
+const remitente = () => `getLucky() <${process.env.SMTP_USER}>`;
 const CARPETA_PLANTILLAS = path.join(process.cwd(), 'emails');
 
 export const smtpConfigurado = () => Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
@@ -36,7 +39,7 @@ export async function enviarCompraConfirmada({ email, nombreApp, urlApp }: { ema
   const plantilla = await readFile(path.join(CARPETA_PLANTILLAS, 'compra-confirmada.html'), 'utf8');
   const html = completarPlantilla(plantilla, { nombre_app: nombreApp, email, url_app: urlApp });
   await smtp().sendMail({
-    from: REMITENTE,
+    from: remitente(),
     to: email,
     subject: `Ya es tuya: ${nombreApp}`,
     html,

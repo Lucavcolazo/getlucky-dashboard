@@ -214,15 +214,15 @@ export default async function ConexionesPage() {
               Mail de compra
             </h2>
             <p className="bloque__sub">
-              El &quot;Ya es tuya&quot; que recibe cada comprador, con <code>emails/compra-confirmada.html</code>. Sale por Gmail desde
-              luckylab00@gmail.com.
+              El &quot;Ya es tuya&quot; que recibe cada comprador, con <code>emails/compra-confirmada.html</code>. Sale por Gmail desde la
+              cuenta de <code>SMTP_USER</code>.
             </p>
           </div>
           <Estado ok={c.smtp} />
         </div>
         <ol className={styles.pasos}>
           <Paso hecho={c.smtp}>
-            En la cuenta de Google de luckylab00@gmail.com: Seguridad &gt; Verificación en 2 pasos &gt; Contraseñas de aplicación. Cargá el
+            En la cuenta de Google que manda los mails: Seguridad &gt; Verificación en 2 pasos &gt; Contraseñas de aplicación. Cargá el
             mail en <code>SMTP_USER</code> y la contraseña de 16 letras en <code>SMTP_PASS</code>.
           </Paso>
           <Paso hecho={!d.eventos.some((e) => e.tipo === 'mail_error')}>
