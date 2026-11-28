@@ -32,7 +32,7 @@ export default async function AppsPage() {
                   <th scope="col" className="num">Ingresos</th>
                   <th scope="col" className="num">Ventas 30 días</th>
                   <th scope="col" className="num">Licencias activas</th>
-                  <th scope="col">Link de pago</th>
+                  <th scope="col">Identificador</th>
                 </tr>
               </thead>
               <tbody>
@@ -49,7 +49,7 @@ export default async function AppsPage() {
                       <span className="tabla__sub">{app.descripcion}</span>
                     </td>
                     <td>
-                      <ChipApp estado={app.estado} />
+                      <ChipApp app={app} />
                     </td>
                     <td className="num">{plata(app.precio)}</td>
                     <td className="num">{numero(ventas)}</td>
@@ -57,7 +57,7 @@ export default async function AppsPage() {
                     <td className="num">{numero(ventas30)}</td>
                     <td className="num">{numero(licenciasActivas)}</td>
                     <td>
-                      <span className={`chip ${app.mp_link_pago ? 'chip--ok' : 'chip--alerta'}`}>{app.mp_link_pago ? 'listo' : 'sin link'}</span>
+                      <code style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem' }}>{app.slug}</code>
                     </td>
                   </tr>
                 ))}
@@ -67,7 +67,7 @@ export default async function AppsPage() {
         ) : (
           <Vacio
             titulo="Todavía no hay apps."
-            texto="Creá la primera, generá su link de pago y mandalo por MD."
+            texto="Creá la primera con su precio y su link. La microapp cobra sola con el checkout."
             accion={{ href: '/apps/nueva', label: 'Crear app' }}
           />
         )}

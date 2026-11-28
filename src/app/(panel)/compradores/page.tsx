@@ -4,6 +4,7 @@ import { colorDeApp } from '@/lib/colores';
 import { getDatos } from '@/lib/data';
 import { fecha, numero } from '@/lib/format';
 import styles from '../clientes/clientes.module.css';
+import estilos from './compradores.module.css';
 
 export const metadata = { title: 'Compradores' };
 
@@ -15,15 +16,28 @@ export default async function CompradoresPage({ searchParams }: { searchParams: 
   const q = (f.q ?? '').trim().toLowerCase();
   const app = (slug: string) => d.apps.find((a) => a.slug === slug);
 
-  const filas = d.licencias.filter(
-    (l) => (!q || l.email.toLowerCase().includes(q)) && (!f.app || l.app === f.app) && (!f.estado || l.estado === f.estado),
-  );
-  const compradores = new Set(filas.map((l) => l.user_id)).size;
+  // Una fila por comprador (mail), con todas sus licencias: puede tener varias apps.
+  const porComprador = new Map<string, typeof d.licencias>();
+  for (const l of d.licencias) porComprador.set(l.user_id, [...(porComprador.get(l.user_id) ?? []), l]);
+  const filas = [...porComprador.values()]
+    .filter(
+      (lics) =>
+        (!q || lics[0].email.toLowerCase().includes(q)) &&
+        (!f.app || lics.some((l) => l.app === f.app)) &&
+        (!f.estado || lics.some((l) => l.estado === f.estado)),
+    )
+    .map((lics) => {
+      const orden = [...lics].sort((x, y) => y.comprada_el.localeCompare(x.comprada_el));
+      return { userId: lics[0].user_id, email: lics[0].email, licencias: orden, ultima: orden[0].comprada_el };
+    })
+    .sort((x, y) => y.ultima.localeCompare(x.ultima));
+  const compradores = filas.length;
+  const totalLicencias = filas.reduce((t, x) => t + x.licencias.length, 0);
   const hayFiltros = Boolean(q || f.app || f.estado);
 
   return (
     <div className="pagina">
-      <Encabezado etiqueta="// compradores" titulo="Compradores." bajada="Quién compró cada app, cuándo y si su licencia sigue activa.">
+      <Encabezado etiqueta="// compradores" titulo="Compradores." bajada="Cada comprador con todas sus apps: cuándo las compró y si la licencia sigue activa.">
         <Link href="/compradores/dar" className="btn btn--negro">
           Dar licencia
         </Link>
@@ -73,8 +87,8 @@ export default async function CompradoresPage({ searchParams }: { searchParams: 
 
       <section className="bloque" aria-label="Lista de compradores">
         <p className="bloque__sub" style={{ marginBottom: '0.75rem' }}>
-          {numero(compradores)} {compradores === 1 ? 'comprador' : 'compradores'} · {numero(filas.length)}{' '}
-          {filas.length === 1 ? 'licencia' : 'licencias'}
+          {numero(compradores)} {compradores === 1 ? 'comprador' : 'compradores'} · {numero(totalLicencias)}{' '}
+          {totalLicencias === 1 ? 'licencia' : 'licencias'}
         </p>
         {filas.length ? (
           <div className="tabla-wrap">
@@ -82,38 +96,44 @@ export default async function CompradoresPage({ searchParams }: { searchParams: 
               <thead>
                 <tr>
                   <th scope="col">Mail</th>
-                  <th scope="col">App</th>
-                  <th scope="col">Fecha de compra</th>
-                  <th scope="col">Licencia</th>
+                  <th scope="col">Licencias</th>
+                  <th scope="col">Última compra</th>
                 </tr>
               </thead>
               <tbody>
-                {filas.map((l) => {
-                  const a = app(l.app);
-                  return (
-                    <tr key={l.id}>
-                      <td>
-                        <Link href={`/compradores/${l.user_id}`}>{l.email}</Link>
-                        {!l.pago_id && <span className="tabla__sub">dada a mano</span>}
-                      </td>
-                      <td>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
-                          {a && (
-                            <span
-                              aria-hidden="true"
-                              style={{ width: 10, height: 10, borderRadius: 3, background: colorDeApp(a.id, d.apps), flex: 'none' }}
-                            />
-                          )}
-                          {a?.nombre ?? l.app}
-                        </span>
-                      </td>
-                      <td>{fecha(l.comprada_el)}</td>
-                      <td>
-                        <ChipLicencia estado={l.estado} />
-                      </td>
-                    </tr>
-                  );
-                })}
+                {filas.map((c) => (
+                  <tr key={c.userId}>
+                    <td>
+                      <Link href={`/compradores/${c.userId}`}>{c.email}</Link>
+                      <span className="tabla__sub">
+                        {c.licencias.length} {c.licencias.length === 1 ? 'app' : 'apps'}
+                      </span>
+                    </td>
+                    <td>
+                      <ul className={estilos.licencias}>
+                        {c.licencias.map((l) => {
+                          const a = app(l.app);
+                          return (
+                            <li key={l.id}>
+                              <span
+                                aria-hidden="true"
+                                className={estilos.swatch}
+                                style={{ background: a ? colorDeApp(a.id, d.apps) : 'var(--linea-clara)' }}
+                              />
+                              <span className={estilos.app}>{a?.nombre ?? l.app}</span>
+                              <ChipLicencia estado={l.estado} />
+                              <span className="tabla__sub">
+                                {fecha(l.comprada_el)}
+                                {!l.pago_id && ' · dada a mano'}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </td>
+                    <td>{fecha(c.ultima)}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

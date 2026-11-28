@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Copiar } from '@/components/Copiar';
-import { FormApp, FormLinkPago, FormPlanMp } from '@/components/Formularios';
+import { FormApp, FormCheckoutPrueba, FormPlanMp } from '@/components/Formularios';
 import { GraficoColumnas } from '@/components/Graficos';
 import { ChipApp, ChipLicencia, Encabezado, Kpi } from '@/components/ui';
 import { colorDeApp } from '@/lib/colores';
-import { estadoConexiones, isDemo, suscripcionesActivas } from '@/lib/config';
+import { config, estadoConexiones, isDemo, suscripcionesActivas } from '@/lib/config';
 import { getDatos } from '@/lib/data';
 import { fecha, mesCorto, numero, plata } from '@/lib/format';
 import { linkSuscripcion } from '@/lib/mercadopago';
@@ -41,11 +41,26 @@ export default async function AppPage({ params }: { params: Promise<{ id: string
   const serie = ventasPorMes(d, 12, id);
   const licencias = d.licencias.filter((l) => l.app === app.slug);
   const mp = estadoConexiones().mercadopago;
+  const api = config.appUrl.replace(/\/$/, '');
+  const faltan = [!app.activa && 'activarla', app.precio <= 0 && 'ponerle precio', !app.url && 'cargar el link de la app'].filter(Boolean) as string[];
+  const vendible = faltan.length === 0;
+  const pre: React.CSSProperties = {
+    margin: '0.5rem 0',
+    padding: '0.85rem 1rem',
+    borderRadius: 'var(--r-btn)',
+    background: 'var(--negro)',
+    color: 'var(--crema)',
+    fontFamily: 'var(--font-mono)',
+    fontSize: '0.8125rem',
+    lineHeight: 1.5,
+    overflowX: 'auto',
+    whiteSpace: 'pre',
+  };
 
   return (
     <div className="pagina">
       <Encabezado etiqueta="// apps / detalle" titulo={`${app.nombre}.`} bajada={app.descripcion}>
-        <ChipApp estado={app.estado} />
+        <ChipApp app={app} />
         <Link href="/apps" className="btn btn--borde">
           Volver
         </Link>
@@ -61,37 +76,49 @@ export default async function AppPage({ params }: { params: Promise<{ id: string
       <section className="bloque" aria-labelledby="t-mp">
         <div className="bloque__head">
           <h2 id="t-mp" className="bloque__titulo">
-            Link de pago
+            Checkout
           </h2>
-          <span className={`chip ${app.mp_link_pago ? 'chip--ok' : 'chip--alerta'}`}>{app.mp_link_pago ? 'listo' : 'sin link'}</span>
+          <ChipApp app={app} />
         </div>
-        {app.mp_link_pago ? (
-          <div style={{ display: 'grid', gap: '0.75rem' }}>
-            <p className="bajada" style={{ marginTop: 0 }}>
-              Mandá este link por MD o ponelo en la landing. Cuando alguien paga, le llega el acceso por mail y aparece en Compradores.
-            </p>
-            <LinkCompartir url={app.mp_link_pago} />
-            <p className="campo__ayuda">
-              Pago único de {plata(app.precio, app.moneda)} · licencia <code>{app.slug}</code>. Si cambiás el precio, el link se descarta y
-              creás uno nuevo.
-            </p>
-            {!isDemo && mp && <FormLinkPago appId={app.id} nuevo />}
-          </div>
-        ) : isDemo ? (
-          <p className="bloque__sub">En modo demo no se crean links.</p>
-        ) : mp ? (
-          <div style={{ display: 'grid', gap: '0.75rem' }}>
-            <p className="bajada" style={{ marginTop: 0 }}>
-              Crea en Mercado Pago un link de pago único de {plata(app.precio, app.moneda)} con el nombre de la app. El mismo link sirve para
-              todos los compradores.
-            </p>
-            <FormLinkPago appId={app.id} />
-          </div>
-        ) : (
-          <p className="bloque__sub">
-            Cargá <code>MERCADOPAGO_ACCESS_TOKEN</code> en las variables de entorno para crear el link desde acá.
+        <div style={{ display: 'grid', gap: '1rem' }}>
+          <p className="bajada" style={{ marginTop: 0 }}>
+            La app pide el mail del comprador y llama al checkout. Mercado Pago cobra {plata(app.precio, app.moneda)}, vuelve{' '}
+            {app.url ? (
+              <>
+                a <code>{app.url}</code>
+              </>
+            ) : (
+              'al link de la app'
+            )}{' '}
+            y el webhook crea la licencia <code>{app.slug}</code> y manda el mail de
+            compra.
           </p>
-        )}
+          {!vendible && (
+            <p className="aviso aviso--info" role="status">
+              Para venderla: {faltan.join(', ')}. Se edita abajo, en Datos de la app.
+            </p>
+          )}
+          <div>
+            <p className="etiqueta">// desde la microapp</p>
+            <pre style={pre}>{`POST ${api}/api/checkout
+{ "email": "comprador@mail.com", "app": "${app.slug}" }
+→ { "url": "https://www.mercadopago.com.ar/checkout/…" }
+
+POST ${api}/api/estado-compra
+{ "email": "comprador@mail.com", "app": "${app.slug}" }
+→ { "lista": true }`}</pre>
+            <p className="campo__ayuda">
+              Solo responde a pedidos que vienen {app.url ? `de ${new URL(app.url).origin}` : 'del link de la app'}. Al volver de Mercado Pago, la app
+              recibe <code>?compra=exito</code>, <code>pendiente</code> o <code>error</code>.
+            </p>
+          </div>
+          {!isDemo && mp && vendible && (
+            <div>
+              <p className="etiqueta">// probar una compra</p>
+              <FormCheckoutPrueba appId={app.id} />
+            </div>
+          )}
+        </div>
       </section>
 
       {suscripcionesActivas && (

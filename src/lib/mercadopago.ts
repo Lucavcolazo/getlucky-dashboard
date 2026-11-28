@@ -2,6 +2,8 @@ import 'server-only';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { darLicencia, normalizarMail, reembolsarPorPago } from './licencias';
+import { config } from './config';
+import { enviarCompraConfirmada } from './correo';
 import type { EstadoPago, EstadoSuscripcion } from './types';
 
 const API = 'https://api.mercadopago.com';
@@ -76,22 +78,30 @@ export async function verificarToken(): Promise<EstadoToken> {
   }
 }
 
+/** Referencia del pago: `slug:mail`. El slug no lleva ':' así que se separa por el primero. */
+export const referenciaCompra = (slug: string, email: string) => `${slug}:${email}`;
+
+function leerReferencia(ref: string | null | undefined) {
+  const i = ref?.indexOf(':') ?? -1;
+  if (!ref || i <= 0) return null;
+  return { app: ref.slice(0, i), email: ref.slice(i + 1) };
+}
+
 /**
- * Crea el link de pago único de una app (preferencia de Checkout Pro).
- * El mismo link sirve para todos los compradores. external_reference lleva el id de la
- * app: así el webhook sabe qué licencia dar.
+ * Checkout de una compra: preferencia de Checkout Pro para UN comprador y UNA app.
+ * El mail y la app viajan en metadata y external_reference: el webhook los toma de ahí
+ * (no del mail de la cuenta de Mercado Pago de quien paga, que puede ser otro).
+ * Las back_urls vuelven a la app con ?compra=exito|pendiente|error.
  * https://www.mercadopago.com.ar/developers/es/reference/preferences/_checkout_preferences/post
  */
-export async function crearPreferencia(datos: {
-  appId: string;
-  slug: string;
-  nombre: string;
-  precio: number;
-  moneda: string;
-  volverA: string;
-}) {
+export async function crearCheckout(datos: { slug: string; nombre: string; precio: number; moneda: string; url: string; email: string }) {
   const token = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
   if (!token) throw new Error('Falta MERCADOPAGO_ACCESS_TOKEN');
+  const volver = (estado: string) => {
+    const u = new URL(datos.url);
+    u.searchParams.set('compra', estado);
+    return u.toString();
+  };
   const res = await fetch(`${API}/checkout/preferences`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -100,15 +110,16 @@ export async function crearPreferencia(datos: {
         {
           id: datos.slug,
           title: `${datos.nombre} · getLucky()`,
-          description: 'Pago único. Te llega un mail para entrar.',
+          description: 'Pago único. Te llega un mail con el acceso.',
           quantity: 1,
           unit_price: datos.precio,
           currency_id: datos.moneda,
         },
       ],
-      external_reference: datos.appId,
-      metadata: { app_id: datos.appId, app_slug: datos.slug },
-      back_urls: { success: datos.volverA, pending: datos.volverA, failure: datos.volverA },
+      payer: { email: datos.email },
+      metadata: { email: datos.email, app: datos.slug },
+      external_reference: referenciaCompra(datos.slug, datos.email),
+      back_urls: { success: volver('exito'), pending: volver('pendiente'), failure: volver('error') },
       auto_return: 'approved',
       statement_descriptor: 'GETLUCKY',
     }),
@@ -218,7 +229,7 @@ interface Payment {
   date_created: string;
   description?: string;
   payer?: { email?: string; first_name?: string; last_name?: string };
-  metadata?: { preapproval_id?: string; app_id?: string; app_slug?: string };
+  metadata?: { preapproval_id?: string; email?: string; app?: string; app_id?: string; app_slug?: string };
   external_reference?: string | null;
   operation_type?: string;
   additional_info?: { items?: { id?: string }[] };
@@ -244,7 +255,7 @@ export async function procesarSuscripcion(sb: SupabaseClient, id: string) {
   const nombre = [p.payer_first_name, p.payer_last_name].filter(Boolean).join(' ');
   const cliente_id = await clientePorEmail(sb, p.payer_email, nombre);
   const { data: app } = p.preapproval_plan_id
-    ? await sb.from('apps').select('id, nombre, precio_mensual').eq('mp_plan_id', p.preapproval_plan_id).maybeSingle()
+    ? await sb.schema('core').from('apps').select('id, nombre, precio_mensual').eq('mp_plan_id', p.preapproval_plan_id).maybeSingle()
     : { data: null };
 
   if (!cliente_id || !app) {
@@ -350,20 +361,32 @@ export async function procesarPagoSuscripcion(sb: SupabaseClient, idOPago: strin
 
 const esDeSuscripcion = (p: Payment) => Boolean(p.metadata?.preapproval_id) || p.operation_type === 'recurring_payment';
 
-/** Qué app se compró: external_reference (id), metadata o el id del ítem (slug). */
-async function appDelPago(sb: SupabaseClient, p: Payment) {
+const appsCore = (sb: SupabaseClient) => sb.schema('core').from('apps');
+
+/**
+ * Qué app se compró y para qué mail. Primero metadata (lo que guardó /api/checkout),
+ * después external_reference (`slug:mail`). Los links viejos del panel (sin mail en la
+ * metadata) caen al mail de la cuenta que pagó, como último recurso.
+ */
+async function compraDelPago(sb: SupabaseClient, p: Payment) {
   const campos = 'id, slug, nombre, url';
-  const porId = p.external_reference || p.metadata?.app_id;
-  if (porId && /^[0-9a-f-]{36}$/i.test(porId)) {
-    const { data } = await sb.from('apps').select(campos).eq('id', porId).maybeSingle();
-    if (data) return data;
-  }
-  const slug = p.metadata?.app_slug || p.additional_info?.items?.[0]?.id;
+  const ref = leerReferencia(p.external_reference);
+  let email = p.metadata?.email || ref?.email || null;
+  const slug = p.metadata?.app || ref?.app || p.metadata?.app_slug || null;
+
+  let app: { id: string; slug: string; nombre: string; url: string | null } | null = null;
   if (slug) {
-    const { data } = await sb.from('apps').select(campos).eq('slug', slug).maybeSingle();
-    if (data) return data;
+    const { data } = await appsCore(sb).select(campos).eq('slug', slug).maybeSingle();
+    app = data;
   }
-  return null;
+  // link de pago viejo: external_reference era el id de la app
+  const idViejo = p.metadata?.app_id || (/^[0-9a-f-]{36}$/i.test(p.external_reference ?? '') ? p.external_reference : null);
+  if (!app && idViejo) {
+    const { data } = await appsCore(sb).select(campos).eq('id', idViejo).maybeSingle();
+    app = data;
+    if (app && !email) email = p.payer?.email ?? null;
+  }
+  return { app, email: email ? normalizarMail(email) : null, pareceNuestro: Boolean(slug || idViejo) };
 }
 
 const evento = (sb: SupabaseClient, tipo: string, descripcion: string, payload?: unknown) =>
@@ -373,7 +396,8 @@ const evento = (sb: SupabaseClient, tipo: string, descripcion: string, payload?:
  * Notificación de un pago único. Idempotente: se puede recibir N veces el mismo pago.
  * 1. Busca el pago en Mercado Pago (la notificación solo trae el id).
  * 2. Lo guarda en pagos (upsert por mp_payment_id).
- * 3. Si está aprobado: busca o invita al comprador por mail y le da la licencia.
+ * 3. Si está aprobado: toma mail y app de la metadata, crea o reutiliza el usuario, le da la
+ *    licencia y le manda el mail de compra (si el mail falla, queda en Actividad).
  * 4. Si fue reembolsado o contracargado: marca la licencia como reembolsada.
  */
 export async function procesarPagoUnico(sb: SupabaseClient, id: string, opciones: { suscripciones: boolean }) {
@@ -386,14 +410,12 @@ export async function procesarPagoUnico(sb: SupabaseClient, id: string, opciones
 
   const pagoId = String(p.id);
   const estado = estadoPago(p.status);
-  const email = p.payer?.email ? normalizarMail(p.payer.email) : null;
-  const app = await appDelPago(sb, p);
+  const { app, email, pareceNuestro } = await compraDelPago(sb, p);
 
   // La cuenta de Mercado Pago también recibe pagos que no son de las apps (cobros
   // personales, QR, etc.). Esos no se guardan: no son ventas. Solo se avisa si el pago
   // parece de un link de pago del panel (trae referencia) pero la app ya no existe.
   if (!app) {
-    const pareceNuestro = /^[0-9a-f-]{36}$/i.test(p.external_reference ?? '') || Boolean(p.metadata?.app_slug);
     if (pareceNuestro && estado === 'aprobado') {
       const { data: avisado } = await sb.from('eventos').select('id').eq('tipo', 'pago_sin_app').ilike('descripcion', `%${pagoId}%`).limit(1);
       if (!avisado?.length) {
@@ -422,12 +444,24 @@ export async function procesarPagoUnico(sb: SupabaseClient, id: string, opciones
 
   if (estado === 'aprobado') {
     if (!email) {
-      if (cambio) await evento(sb, 'pago_sin_mail', `Pago ${pagoId} de ${app.nombre} aprobado sin mail del comprador: dale la licencia a mano.`);
+      if (cambio) await evento(sb, 'pago_sin_mail', `Pago ${pagoId} de ${app.nombre} aprobado sin mail en la compra: dale la licencia a mano.`);
       return { ignorado: 'sin mail' };
     }
-    const { resultado, invitado } = await darLicencia(sb, { email, app, pagoId });
+    const { resultado } = await darLicencia(sb, { email, app, pagoId });
     if (resultado === 'creada' || resultado === 'reactivada') {
-      await evento(sb, 'pago_aprobado', `${email} compró ${app.nombre}${invitado ? ' (invitación enviada)' : ''}`);
+      await evento(sb, 'pago_aprobado', `${email} compró ${app.nombre}`);
+      // Solo cuando la licencia es nueva: si el pago llega repetido (ya_existia) no se reenvía.
+      // Si el mail falla no rompe el webhook: queda en Actividad.
+      try {
+        await enviarCompraConfirmada({ email, nombreApp: app.nombre, urlApp: app.url ?? config.landingUrl });
+      } catch (e) {
+        const detalle = e instanceof Error ? e.message : String(e);
+        console.error('[webhook mercadopago] mail de compra', e);
+        await evento(sb, 'mail_error', `No pude mandar el mail de compra a ${email} (${app.nombre}): ${detalle}`).then(
+          () => undefined,
+          () => undefined,
+        );
+      }
     } else if (resultado === 'ya_tenia_otra') {
       await evento(
         sb,

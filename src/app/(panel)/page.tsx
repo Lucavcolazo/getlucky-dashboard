@@ -14,8 +14,8 @@ export default async function ResumenPage() {
   const d = await getDatos();
   const r = resumenVentas(d);
   const serie = ventasPorMes(d, 12);
-  const apps = ventasPorApp(d, inicioDeMes()).filter((a) => a.app.estado !== 'borrador');
-  const totalApps = ventasPorApp(d).filter((a) => a.app.estado !== 'borrador');
+  const apps = ventasPorApp(d, inicioDeMes()).filter((a) => a.app.activa || a.ventas > 0);
+  const totalApps = ventasPorApp(d);
   const con = estadoConexiones();
   const conexiones = [
     { nombre: 'Base de datos', ok: con.supabase && !d.aviso, href: '/conexiones#supabase' },
@@ -35,22 +35,22 @@ export default async function ResumenPage() {
   ].filter(Boolean) as { texto: string; href: string }[];
 
   // Guía mientras el panel está vacío: desaparece cuando entra el primer pago.
-  const appConLink = d.apps.find((a) => a.mp_link_pago);
+  const appLista = d.apps.find((a) => a.activa && a.precio > 0 && a.url);
   const pasos = [
-    { titulo: 'Creá tu primera app', texto: 'Nombre, precio y una línea de qué resuelve.', hecho: d.apps.length > 0, href: '/apps/nueva' },
+    { titulo: 'Creá tu primera app', texto: 'Nombre, identificador y una línea de qué resuelve.', hecho: d.apps.length > 0, href: '/apps/nueva' },
     {
-      titulo: 'Creá su link de pago',
-      texto: 'Desde la app, un botón crea el link de pago único en Mercado Pago.',
-      hecho: Boolean(appConLink),
-      href: appConLink ? `/apps/${appConLink.id}` : d.apps[0] ? `/apps/${d.apps[0].id}` : '/apps',
+      titulo: 'Dejala lista para vender',
+      texto: 'Precio, link de la app y activa. Ahí el checkout ya la cobra.',
+      hecho: Boolean(appLista),
+      href: appLista ? `/apps/${appLista.id}` : d.apps[0] ? `/apps/${d.apps[0].id}` : '/apps',
     },
     {
-      titulo: 'Mandá el link por MD',
-      texto: 'Cuando alguien paga, le llega el acceso por mail y aparece en Compradores.',
-      hecho: d.licencias.length > 0,
-      href: '/compradores',
+      titulo: 'Conectá el mail de compra',
+      texto: 'SMTP_USER y SMTP_PASS en Netlify: el "Ya es tuya" sale solo.',
+      hecho: con.smtp,
+      href: '/conexiones#mail',
     },
-    { titulo: 'Recibí la primera venta', texto: 'Cada pago entra solo a Pagos.', hecho: d.pagos.some((p) => p.estado === 'aprobado'), href: '/pagos' },
+    { titulo: 'Recibí la primera venta', texto: 'La licencia y el mail salen solos. La ves en Compradores.', hecho: d.pagos.some((p) => p.estado === 'aprobado'), href: '/compradores' },
   ];
   const mostrarPasos = !isDemo && !pasos.every((p) => p.hecho);
 

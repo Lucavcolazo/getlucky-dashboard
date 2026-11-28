@@ -1,4 +1,3 @@
-export type EstadoApp = 'borrador' | 'proximamente' | 'disponible' | 'pausada';
 export type Origen = 'meta_ads' | 'instagram' | 'referido' | 'organico' | 'otro';
 export type EstadoSuscripcion = 'pendiente' | 'activa' | 'pausada' | 'cancelada';
 export type EstadoPago = 'aprobado' | 'pendiente' | 'rechazado' | 'reembolsado';
@@ -6,21 +5,23 @@ export type MetodoPago = 'mercadopago' | 'transferencia' | 'efectivo' | 'otro';
 export type EstadoLicencia = 'activa' | 'reembolsada';
 export type TipoApp = 'unico' | 'mensual';
 
+/** core.apps: el catálogo de microapps. */
 export interface App {
   id: string;
+  /** identificador de la licencia; la microapp lo usa para chequear el acceso */
   slug: string;
   nombre: string;
   descripcion: string;
   /** precio de pago único */
   precio: number;
+  moneda: string;
+  /** link de la app: back_urls del checkout, CORS y mail de compra */
+  url: string | null;
+  /** se puede comprar */
+  activa: boolean;
   tipo: TipoApp;
   /** para las apps por suscripción (desactivadas por ahora) */
   precio_mensual: number;
-  moneda: string;
-  estado: EstadoApp;
-  url: string | null;
-  mp_preference_id: string | null;
-  mp_link_pago: string | null;
   mp_plan_id: string | null;
   created_at: string;
 }
@@ -101,13 +102,6 @@ export const ORIGENES: Record<Origen, string> = {
   referido: 'Referido',
   organico: 'Orgánico',
   otro: 'Otro',
-};
-
-export const ESTADOS_APP: Record<EstadoApp, string> = {
-  borrador: 'borrador',
-  proximamente: 'próximamente',
-  disponible: 'disponible',
-  pausada: 'pausada',
 };
 
 export const ESTADOS_SUSCRIPCION: Record<EstadoSuscripcion, string> = {

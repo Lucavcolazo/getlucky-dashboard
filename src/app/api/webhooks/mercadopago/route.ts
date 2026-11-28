@@ -38,7 +38,8 @@ export async function POST(req: NextRequest) {
   let sb: ReturnType<typeof supabaseAdmin> | null = null;
   try {
     sb = supabaseAdmin();
-    // (b) a (e): buscar el pago, el mail, el usuario (o invitarlo) y crear la licencia.
+    // Buscar el pago, tomar mail y app de la metadata, crear o reutilizar el usuario,
+    // crear la licencia y mandar el mail de compra.
     if (tipo === 'payment') {
       const r = await procesarPagoUnico(sb, dataId, { suscripciones: suscripcionesActivas });
       return NextResponse.json({ ok: true, ...r });

@@ -3,7 +3,7 @@
 import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import {
-  crearLinkPago,
+  crearCheckoutPrueba,
   crearPlanMercadoPago,
   crearSuscripcion,
   darLicenciaManual,
@@ -14,7 +14,7 @@ import {
   type Resultado,
 } from '@/lib/actions';
 import type { App, Cliente } from '@/lib/types';
-import { ESTADOS_APP, METODOS_PAGO, ORIGENES } from '@/lib/types';
+import { METODOS_PAGO, ORIGENES } from '@/lib/types';
 
 function Enviar({ children }: { children: React.ReactNode }) {
   const { pending } = useFormStatus();
@@ -62,16 +62,6 @@ export function FormApp({ app, suscripciones = false }: { app?: App; suscripcion
           <input id="nombre" name="nombre" defaultValue={app?.nombre} required />
         </div>
         <div className="campo">
-          <label htmlFor="estado">estado</label>
-          <select id="estado" name="estado" defaultValue={app?.estado ?? 'borrador'}>
-            {Object.entries(ESTADOS_APP).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="campo">
           <label htmlFor="precio">precio, pago único (ARS)</label>
           <input id="precio" name="precio" inputMode="decimal" defaultValue={app?.precio ?? ''} required />
         </div>
@@ -84,14 +74,23 @@ export function FormApp({ app, suscripciones = false }: { app?: App; suscripcion
         <div className="campo">
           <label htmlFor="slug">identificador</label>
           <input id="slug" name="slug" placeholder="presupuestos" defaultValue={app?.slug ?? ''} pattern="[a-z0-9-]+" />
-          <p className="campo__ayuda">Es el nombre de la licencia que chequea la app. Sin espacios ni tildes. Vacío: sale del nombre.</p>
+          <p className="campo__ayuda">
+            La microapp lo manda al checkout y lo usa para chequear la licencia. Sin espacios ni tildes. Vacío: sale del nombre.
+          </p>
         </div>
         <div className="campo">
           <label htmlFor="url">link de la app</label>
           <input id="url" name="url" type="url" placeholder="https://" defaultValue={app?.url ?? ''} />
-          <p className="campo__ayuda">Ahí vuelve el comprador después de pagar, y ahí lo lleva el mail de invitación.</p>
+          <p className="campo__ayuda">Ahí vuelve el comprador después de pagar y ahí lo lleva el mail de compra. Solo esta URL puede usar el checkout.</p>
         </div>
       </div>
+      <label className="check">
+        <input type="checkbox" name="activa" defaultChecked={app?.activa ?? false} />
+        <span>
+          <strong>Activa: se puede comprar</strong>
+          <span className="campo__ayuda">Necesita precio y link de la app.</span>
+        </span>
+      </label>
       {suscripciones && (
         <div className="form__fila">
           <div className="campo">
@@ -115,14 +114,26 @@ export function FormApp({ app, suscripciones = false }: { app?: App; suscripcion
 
 // ---------------------------------------------------------------------------
 
-export function FormLinkPago({ appId, nuevo = false }: { appId: string; nuevo?: boolean }) {
-  const [r, accion] = useActionState(crearLinkPago, {});
+export function FormCheckoutPrueba({ appId }: { appId: string }) {
+  const [r, accion] = useActionState(crearCheckoutPrueba, {});
   return (
     <form action={accion} className="form">
       <input type="hidden" name="id" value={appId} />
+      <div className="campo">
+        <label htmlFor="cp-email">mail del comprador de prueba</label>
+        <input id="cp-email" name="email" type="email" autoComplete="off" required />
+        <p className="campo__ayuda">Le llega la licencia y el mail de compra a este mail, no al de la cuenta que paga.</p>
+      </div>
       <Mensaje r={r} />
+      {r.url && (
+        <p>
+          <a className="btn btn--naranja btn--chico" href={r.url} target="_blank" rel="noopener">
+            Ir a pagar
+          </a>
+        </p>
+      )}
       <div>
-        {nuevo ? <EnviarBorde>Crear link nuevo</EnviarBorde> : <Enviar>Crear link de pago</Enviar>}
+        <EnviarBorde>Crear checkout de prueba</EnviarBorde>
       </div>
     </form>
   );
@@ -132,8 +143,9 @@ export function FormLinkPago({ appId, nuevo = false }: { appId: string; nuevo?: 
 
 export function FormDarLicencia({ apps, email, appId }: { apps: App[]; email?: string; appId?: string }) {
   const [r, accion] = useActionState(darLicenciaManual, {});
-  const elegibles = apps.filter((a) => a.estado !== 'borrador');
-  if (!elegibles.length) return <p className="bloque__sub">Primero creá una app (que no esté en borrador).</p>;
+  // también las inactivas: los pilotos prueban la app antes de que salga a la venta
+  const elegibles = apps;
+  if (!elegibles.length) return <p className="bloque__sub">Primero creá una app.</p>;
 
   return (
     <form action={accion} className="form">
@@ -148,6 +160,7 @@ export function FormDarLicencia({ apps, email, appId }: { apps: App[]; email?: s
             {elegibles.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.nombre}
+                {a.activa ? '' : ' (inactiva)'}
               </option>
             ))}
           </select>
@@ -168,7 +181,13 @@ export function FormDarLicencia({ apps, email, appId }: { apps: App[]; email?: s
           </select>
         </div>
       </div>
-      <p className="campo__ayuda">Si el mail no tiene usuario, le llega una invitación para entrar.</p>
+      <label className="check">
+        <input type="checkbox" name="avisar" defaultChecked />
+        <span>
+          <strong>Mandarle el mail de compra</strong>
+          <span className="campo__ayuda">El mismo &quot;Ya es tuya&quot; que recibe quien compra, con el link a la app.</span>
+        </span>
+      </label>
       <Mensaje r={r} />
       <div>
         <Enviar>Dar licencia</Enviar>
@@ -282,7 +301,7 @@ export function FormCliente({ cliente }: { cliente?: Cliente }) {
 
 export function FormSuscripcion({ clienteId, apps }: { clienteId: string; apps: App[] }) {
   const [r, accion] = useActionState(crearSuscripcion, {});
-  const elegibles = apps.filter((a) => a.estado !== 'borrador');
+  const elegibles = apps.filter((a) => a.activa);
   const [appId, setAppId] = useState(elegibles[0]?.id ?? '');
   const precio = elegibles.find((a) => a.id === appId)?.precio_mensual ?? '';
 

@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation';
 import { errorSiNoEsAdmin, esMailAdmin, mailAdmin } from './auth';
 import { config, isDemo, suscripcionesActivas } from './config';
 import { darLicencia, normalizarMail, revocarLicenciaPorId } from './licencias';
-import { crearPlan, crearPreferencia } from './mercadopago';
+import { enviarCompraConfirmada } from './correo';
+import { crearCheckout, crearPlan } from './mercadopago';
 import { supabaseAdmin } from './supabase/admin';
 import { supabaseServer } from './supabase/server';
 
@@ -77,19 +78,19 @@ export async function guardarApp(_: Resultado, f: FormData): Promise<Resultado> 
   const id = texto(f, 'id');
   const nombre = texto(f, 'nombre');
   const precio = numero(f, 'precio');
+  const url = texto(f, 'url');
+  const activa = f.get('activa') === 'on';
   if (!nombre) return { error: 'La app necesita un nombre.' };
   if (Number.isNaN(precio) || precio < 0) return { error: 'El precio tiene que ser un número.' };
+  if (url && !/^https:\/\/[^\s]+$/.test(url)) return { error: 'El link de la app tiene que empezar con https://' };
+  if (activa && (precio <= 0 || !url)) return { error: 'Para activarla necesita precio y link de la app.' };
 
-  const fila: Record<string, unknown> = {
-    nombre,
-    slug:
-      texto(f, 'slug') ??
-      nombre.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
-    descripcion: texto(f, 'descripcion') ?? '',
-    precio,
-    estado: texto(f, 'estado') ?? 'borrador',
-    url: texto(f, 'url'),
-  };
+  const slug =
+    texto(f, 'slug') ??
+    nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) return { error: 'El identificador solo lleva minúsculas, números y guiones.' };
+
+  const fila: Record<string, unknown> = { nombre, slug, descripcion: texto(f, 'descripcion') ?? '', precio, url, activa };
   if (suscripcionesActivas) {
     const mensual = numero(f, 'precio_mensual');
     if (!Number.isNaN(mensual)) fila.precio_mensual = mensual;
@@ -97,17 +98,14 @@ export async function guardarApp(_: Resultado, f: FormData): Promise<Resultado> 
   }
 
   const sb = await supabaseServer();
+  const apps = sb.schema('core').from('apps');
   if (id) {
-    // Si cambia el precio, el link de pago viejo cobra el precio anterior: se descarta.
-    const { data: antes } = await sb.from('apps').select('precio, mp_link_pago').eq('id', id).single();
-    const cambioPrecio = antes?.mp_link_pago && Number(antes.precio) !== precio;
-    if (cambioPrecio) Object.assign(fila, { mp_link_pago: null, mp_preference_id: null });
-    const { error } = await sb.from('apps').update(fila).eq('id', id);
+    const { error } = await apps.update(fila).eq('id', id);
     if (error) return { error: error.code === '23505' ? 'Ya existe una app con ese identificador.' : error.message };
     refrescar();
-    return { ok: cambioPrecio ? 'Cambios guardados. Cambió el precio: creá un link de pago nuevo.' : 'Cambios guardados.' };
+    return { ok: 'Cambios guardados.' };
   }
-  const { data, error } = await sb.from('apps').insert(fila).select('id').single();
+  const { data, error } = await apps.insert(fila).select('id').single();
   if (error) return { error: error.code === '23505' ? 'Ya existe una app con ese identificador.' : error.message };
   await registrarEvento('app_nueva', `Nueva app: ${nombre}`);
   refrescar();
@@ -124,7 +122,7 @@ export async function crearPlanMercadoPago(_: Resultado, f: FormData): Promise<R
   if (!id) return { error: 'Falta la app.' };
 
   const sb = await supabaseServer();
-  const { data: app, error: e1 } = await sb.from('apps').select('id, nombre, precio_mensual, moneda, mp_plan_id').eq('id', id).single();
+  const { data: app, error: e1 } = await sb.schema('core').from('apps').select('id, nombre, precio_mensual, moneda, mp_plan_id').eq('id', id).single();
   if (e1 || !app) return { error: 'No encontré esa app.' };
   if (app.mp_plan_id) return { error: 'Esta app ya tiene un plan de Mercado Pago.' };
   if (Number(app.precio_mensual) <= 0) return { error: 'Poné un precio mayor a cero antes de crear el plan.' };
@@ -136,7 +134,7 @@ export async function crearPlanMercadoPago(_: Resultado, f: FormData): Promise<R
       moneda: app.moneda ?? 'ARS',
       backUrl: config.landingUrl,
     });
-    const { error } = await sb.from('apps').update({ mp_plan_id: plan.id }).eq('id', id);
+    const { error } = await sb.schema('core').from('apps').update({ mp_plan_id: plan.id }).eq('id', id);
     if (error) return { error: `El plan se creó en Mercado Pago (${plan.id}) pero no se pudo guardar: ${error.message}` };
     await registrarEvento('plan_mp', `Plan de Mercado Pago creado para ${app.nombre}`);
     refrescar();
@@ -146,35 +144,34 @@ export async function crearPlanMercadoPago(_: Resultado, f: FormData): Promise<R
   }
 }
 
-/** Crea el link de pago único de la app (preferencia de Checkout Pro) y lo guarda. */
-export async function crearLinkPago(_: Resultado, f: FormData): Promise<Resultado> {
+/**
+ * Checkout de prueba desde el panel: el mismo que crea /api/checkout para una microapp.
+ * Sirve para probar la compra de punta a punta sin tener la app conectada.
+ */
+export async function crearCheckoutPrueba(_: Resultado & { url?: string }, f: FormData): Promise<Resultado & { url?: string }> {
   const bloqueo = await guardia();
   if (bloqueo) return bloqueo;
   if (!process.env.MERCADOPAGO_ACCESS_TOKEN) return { error: 'Falta cargar MERCADOPAGO_ACCESS_TOKEN en las variables de entorno.' };
+  const email = texto(f, 'email');
   const id = texto(f, 'id');
-  if (!id) return { error: 'Falta la app.' };
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Poné un mail válido.' };
 
   const sb = await supabaseServer();
-  const { data: app, error: e1 } = await sb.from('apps').select('id, slug, nombre, precio, moneda, url').eq('id', id).single();
-  if (e1 || !app) return { error: 'No encontré esa app.' };
-  if (Number(app.precio) <= 0) return { error: 'Poné un precio mayor a cero antes de crear el link.' };
-
+  const { data: app } = await sb.schema('core').from('apps').select('slug, nombre, precio, moneda, url').eq('id', id).single();
+  if (!app) return { error: 'No encontré esa app.' };
+  if (!app.url || Number(app.precio) <= 0) return { error: 'Le falta precio o link de la app.' };
   try {
-    const pref = await crearPreferencia({
-      appId: app.id,
+    const pref = await crearCheckout({
       slug: app.slug,
       nombre: app.nombre,
       precio: Number(app.precio),
       moneda: app.moneda ?? 'ARS',
-      volverA: app.url ?? config.landingUrl,
+      url: app.url,
+      email: normalizarMail(email),
     });
-    const { error } = await sb.from('apps').update({ mp_preference_id: pref.id, mp_link_pago: pref.init_point }).eq('id', id);
-    if (error) return { error: `El link se creó en Mercado Pago pero no se pudo guardar: ${error.message}` };
-    await registrarEvento('link_pago', `Link de pago creado para ${app.nombre}`);
-    refrescar();
-    return { ok: 'Link creado. Ya lo podés mandar por MD.' };
+    return { ok: 'Checkout creado. Pagalo con otra cuenta de Mercado Pago: no te podés pagar a vos mismo.', url: pref.init_point };
   } catch (e) {
-    return { error: `Mercado Pago no aceptó el link: ${e instanceof Error ? e.message : 'error desconocido'}` };
+    return { error: `Mercado Pago no aceptó el checkout: ${e instanceof Error ? e.message : 'error desconocido'}` };
   }
 }
 
@@ -184,7 +181,8 @@ export async function crearLinkPago(_: Resultado, f: FormData): Promise<Resultad
 
 /**
  * Dar licencia a mano: pilotos, regalos o pagos por transferencia.
- * Si el mail no tiene usuario, lo invita. Si cobraste por fuera, registra el pago.
+ * Si el mail no tiene usuario, lo crea. Si cobraste por fuera, registra el pago.
+ * Si se marca "avisarle", le manda el mail de compra.
  */
 export async function darLicenciaManual(_: Resultado, f: FormData): Promise<Resultado> {
   const bloqueo = await guardia();
@@ -194,17 +192,18 @@ export async function darLicenciaManual(_: Resultado, f: FormData): Promise<Resu
   const email = texto(f, 'email');
   const appId = texto(f, 'app_id');
   const monto = texto(f, 'monto') ? numero(f, 'monto') : 0;
+  const avisar = f.get('avisar') === 'on';
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Poné un mail válido.' };
   if (!appId) return { error: 'Elegí la app.' };
   if (Number.isNaN(monto) || monto < 0) return { error: 'El monto tiene que ser un número.' };
 
   const sb = supabaseAdmin();
-  const { data: app } = await sb.from('apps').select('id, slug, nombre, url, moneda').eq('id', appId).single();
+  const { data: app } = await sb.schema('core').from('apps').select('id, slug, nombre, url, moneda').eq('id', appId).single();
   if (!app) return { error: 'No encontré esa app.' };
 
   try {
     const mail = normalizarMail(email);
-    const { resultado, invitado } = await darLicencia(sb, { email: mail, app, pagoId: null });
+    const { resultado } = await darLicencia(sb, { email: mail, app, pagoId: null });
     if (resultado === 'ya_tenia_otra' || resultado === 'ya_existia') return { error: `${mail} ya tiene ${app.nombre} activa.` };
 
     if (monto > 0) {
@@ -220,12 +219,22 @@ export async function darLicenciaManual(_: Resultado, f: FormData): Promise<Resu
     await sb.from('eventos').insert({
       tipo: 'licencia_manual',
       fuente: 'manual',
-      descripcion: `Licencia de ${app.nombre} para ${mail}${resultado === 'reactivada' ? ' (reactivada)' : ''}${invitado ? ' · invitación enviada' : ''}`,
+      descripcion: `Licencia de ${app.nombre} para ${mail}${resultado === 'reactivada' ? ' (reactivada)' : ''}`,
     });
+
+    let aviso = '';
+    if (avisar) {
+      try {
+        await enviarCompraConfirmada({ email: mail, nombreApp: app.nombre, urlApp: app.url ?? config.landingUrl });
+        aviso = ' Le mandé el mail con el acceso.';
+      } catch (e) {
+        const detalle = e instanceof Error ? e.message : String(e);
+        await sb.from('eventos').insert({ tipo: 'mail_error', fuente: 'manual', descripcion: `No pude mandar el mail de compra a ${mail}: ${detalle}` });
+        aviso = ` La licencia quedó, pero el mail no salió: ${detalle}.`;
+      }
+    }
     refrescar();
-    return {
-      ok: `Listo: ${mail} tiene ${app.nombre}.${invitado ? ' Le llegó un mail para entrar.' : ' Ya tenía usuario, entra con su mail de siempre.'}`,
-    };
+    return { ok: `Listo: ${mail} tiene ${app.nombre}.${aviso}` };
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'No se pudo dar la licencia.' };
   }

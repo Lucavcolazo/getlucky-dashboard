@@ -14,7 +14,7 @@ export default async function EstadisticasPage() {
   const d = await getDatos();
   const serie = ventasPorMes(d, 12);
   const etiquetas = serie.map((p) => mesCorto(p.mes));
-  const apps = ventasPorApp(d).filter((a) => a.app.estado !== 'borrador');
+  const apps = ventasPorApp(d).filter((a) => a.app.activa || a.ventas > 0);
 
   const totalIngresos = serie.reduce((t, p) => t + p.ingresos, 0);
   const totalVentas = serie.reduce((t, p) => t + p.ventas, 0);

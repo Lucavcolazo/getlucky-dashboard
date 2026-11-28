@@ -13,7 +13,7 @@ export const getDatos = cache(async (): Promise<Datos> => {
 
   const sb = await supabaseServer();
   const [apps, clientes, suscripciones, pagos, eventos, licencias] = await Promise.all([
-    sb.from('apps').select('*').order('created_at'),
+    sb.schema('core').from('apps').select('*').order('created_at'),
     sb.from('clientes').select('*').order('created_at', { ascending: false }),
     sb.from('suscripciones').select('*'),
     sb.from('pagos').select('*').order('pagado_at', { ascending: false }),
@@ -22,7 +22,10 @@ export const getDatos = cache(async (): Promise<Datos> => {
     sb.rpc('licencias_panel'),
   ]);
 
-  const error = apps.error ?? clientes.error ?? suscripciones.error ?? pagos.error ?? eventos.error;
+  // Sin la migración 003 (core.apps) el panel sigue andando, pero avisa qué falta.
+  const faltaCore = (e: { message: string } | null) => Boolean(e && /schema must be one of|does not exist|schema cache|Invalid schema/i.test(e.message));
+  const sinApps = faltaCore(apps.error);
+  const error = (sinApps ? null : apps.error) ?? clientes.error ?? suscripciones.error ?? pagos.error ?? eventos.error;
   if (error) throw new Error(`No se pudieron leer los datos: ${error.message}`);
 
   // Sin la migración 002 el panel sigue andando, pero avisa qué falta.
@@ -35,14 +38,16 @@ export const getDatos = cache(async (): Promise<Datos> => {
       precio: n(a.precio),
       tipo: a.tipo ?? 'unico',
       precio_mensual: n(a.precio_mensual),
-      mp_preference_id: a.mp_preference_id ?? null,
-      mp_link_pago: a.mp_link_pago ?? null,
     })),
     clientes: clientes.data ?? [],
     suscripciones: (suscripciones.data ?? []).map((s) => ({ ...s, precio_mensual: n(s.precio_mensual) })),
     pagos: (pagos.data ?? []).map((p) => ({ ...p, monto: n(p.monto), email: p.email ?? null })),
     licencias: (licencias.data ?? []) as Licencia[],
     eventos: eventos.data ?? [],
-    aviso: sinMigracion ? 'Falta ejecutar supabase/migrations/002_pago_unico.sql en el SQL Editor de Supabase.' : undefined,
+    aviso: sinMigracion
+      ? 'Falta ejecutar supabase/migrations/002_pago_unico.sql en el SQL Editor de Supabase.'
+      : sinApps
+        ? 'Falta ejecutar supabase/migrations/003_apps_y_checkout.sql en el SQL Editor de Supabase (crea core.apps).'
+        : undefined,
   };
 });

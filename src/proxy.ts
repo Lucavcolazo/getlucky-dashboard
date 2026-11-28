@@ -39,6 +39,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // todo menos archivos estáticos y el webhook (Mercado Pago no tiene sesión)
-  matcher: ['/((?!_next/static|_next/image|favicon.svg|cursor.svg|api/webhooks).*)'],
+  // todo menos archivos estáticos y las rutas públicas: el webhook (Mercado Pago no tiene
+  // sesión) y las que llaman las microapps (checkout y estado de compra)
+  matcher: ['/((?!_next/static|_next/image|favicon.svg|cursor.svg|api/webhooks|api/checkout|api/estado-compra).*)'],
 };

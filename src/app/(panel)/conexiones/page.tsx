@@ -73,7 +73,8 @@ export default async function ConexionesPage() {
   const d = await getDatos();
   const webhook = `${config.appUrl.replace(/\/$/, '')}/api/webhooks/mercadopago`;
   const ultimoMp = d.eventos.find((e) => e.fuente === 'mercadopago');
-  const appsConLink = d.apps.filter((a) => a.mp_link_pago).length;
+  const appsListas = d.apps.filter((a) => a.activa && a.precio > 0 && a.url).length;
+  const erroresMail = d.eventos.filter((e) => e.tipo === 'mail_error').slice(0, 3);
   const token = c.mercadopago && !isDemo ? await verificarToken() : null;
   const licencias = c.supabaseServiceRole && !isDemo ? await chequearLicencias(supabaseAdmin()) : null;
   const erroresWebhook = d.eventos.filter((e) => e.tipo === 'webhook_error').slice(0, 3);
@@ -112,12 +113,16 @@ export default async function ConexionesPage() {
           <Paso hecho={c.supabase && !isDemo && !d.aviso}>
             Ejecutá también <code>supabase/migrations/002_pago_unico.sql</code>: crea <code>core.licencias</code>.
           </Paso>
+          <Paso hecho={c.supabase && !isDemo && !d.aviso}>
+            Y <code>supabase/migrations/003_apps_y_checkout.sql</code>: crea <code>core.apps</code> (con presupuestos) y el límite de
+            consultas del checkout.
+          </Paso>
           <Paso hecho={Boolean(licencias?.ok)}>
             En Settings &gt; API &gt; Exposed schemas agregá <code>core</code>. Lo usan el webhook y las microapps para leer la licencia.
           </Paso>
           <Paso hecho={c.supabaseServiceRole}>
-            Copiá la clave <code>service_role</code> en <code>SUPABASE_SERVICE_ROLE_KEY</code>. Solo vive en el servidor: crea licencias e
-            invita compradores.
+            Copiá la clave <code>service_role</code> en <code>SUPABASE_SERVICE_ROLE_KEY</code>. Solo vive en el servidor: crea las licencias
+            y los usuarios de los compradores.
           </Paso>
           <Paso hecho={c.adminEmail}>
             Poné tu mail en <code>ADMIN_EMAIL</code>. Es el único que puede entrar a este panel.
@@ -127,14 +132,14 @@ export default async function ConexionesPage() {
           <p className="etiqueta">// a mano en supabase (no se puede chequear desde acá)</p>
           <ul className={styles.lista}>
             <li>
-              Authentication &gt; URL Configuration &gt; Redirect URLs: la URL de cada microapp. La invitación lleva ahí.
+              Authentication &gt; URL Configuration &gt; Redirect URLs: la URL de cada microapp, para el login con código o link mágico.
             </li>
             <li>
-              Authentication &gt; Sign In / Providers: desactivá <strong>Allow new users to sign up</strong>. Las invitaciones siguen andando.
+              Authentication &gt; Sign In / Providers: desactivá <strong>Allow new users to sign up</strong>. Los compradores los crea el panel al cobrar.
             </li>
             <li>
-              Antes de vender: SMTP propio (por ejemplo Resend) en Authentication &gt; Emails. El mail que trae Supabase manda muy pocos por
-              hora y las invitaciones se pueden trabar.
+              SMTP propio en Authentication &gt; Emails (ya lo cargaste con Gmail): lo usa Supabase para el código de ingreso. Para que
+              el mail traiga el código de 6 dígitos, la plantilla Magic Link tiene que incluir <code>{'{{ .Token }}'}</code>.
             </li>
           </ul>
         </div>
@@ -146,7 +151,7 @@ export default async function ConexionesPage() {
             <h2 id="t-mp" className="bloque__titulo">
               Mercado Pago
             </h2>
-            <p className="bloque__sub">Cada pago aprobado crea la licencia y le manda el acceso al comprador.</p>
+            <p className="bloque__sub">Cada pago aprobado crea la licencia y le manda el mail de compra al comprador.</p>
           </div>
           <Estado ok={c.mercadopago && c.mercadopagoSecret} si="conectado" no={c.mercadopago ? 'falta la clave del webhook' : 'sin conectar'} />
         </div>
@@ -181,8 +186,8 @@ export default async function ConexionesPage() {
             )}
             , y copiá la clave secreta en <code>MERCADOPAGO_WEBHOOK_SECRET</code>.
           </Paso>
-          <Paso hecho={appsConLink > 0}>
-            Desde cada app, tocá <strong>Crear link de pago</strong> ({appsConLink} de {d.apps.length} listas).
+          <Paso hecho={appsListas > 0}>
+            Cada app con precio, link y activa: así el checkout la puede cobrar ({appsListas} de {d.apps.length} listas).
           </Paso>
         </ol>
         <p className="bloque__sub">
@@ -193,6 +198,42 @@ export default async function ConexionesPage() {
             <p className="etiqueta">// últimos errores del webhook</p>
             <ul className={styles.lista}>
               {erroresWebhook.map((e) => (
+                <li key={e.id}>
+                  {e.descripcion} · {hace(e.created_at)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      <section id="mail" className={`bloque ${styles.conexion}`} aria-labelledby="t-mail">
+        <div className={styles.head}>
+          <div>
+            <h2 id="t-mail" className="bloque__titulo">
+              Mail de compra
+            </h2>
+            <p className="bloque__sub">
+              El &quot;Ya es tuya&quot; que recibe cada comprador, con <code>emails/compra-confirmada.html</code>. Sale por Gmail desde
+              luckylab00@gmail.com.
+            </p>
+          </div>
+          <Estado ok={c.smtp} />
+        </div>
+        <ol className={styles.pasos}>
+          <Paso hecho={c.smtp}>
+            En la cuenta de Google de luckylab00@gmail.com: Seguridad &gt; Verificación en 2 pasos &gt; Contraseñas de aplicación. Cargá el
+            mail en <code>SMTP_USER</code> y la contraseña de 16 letras en <code>SMTP_PASS</code>.
+          </Paso>
+          <Paso hecho={!d.eventos.some((e) => e.tipo === 'mail_error')}>
+            Probalo con <strong>Dar licencia</strong> a un mail tuyo con &quot;Mandarle el mail de compra&quot; marcado.
+          </Paso>
+        </ol>
+        {erroresMail.length > 0 && (
+          <div>
+            <p className="etiqueta">// últimos mails que no salieron</p>
+            <ul className={styles.lista}>
+              {erroresMail.map((e) => (
                 <li key={e.id}>
                   {e.descripcion} · {hace(e.created_at)}
                 </li>

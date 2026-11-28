@@ -25,6 +25,7 @@ export function estadoConexiones() {
     mercadopago: Boolean(process.env.MERCADOPAGO_ACCESS_TOKEN),
     mercadopagoSecret: Boolean(process.env.MERCADOPAGO_WEBHOOK_SECRET),
     adminEmail: Boolean(process.env.ADMIN_EMAIL?.trim()),
+    smtp: Boolean(process.env.SMTP_USER && process.env.SMTP_PASS),
     meta: Boolean(process.env.META_ACCESS_TOKEN && process.env.META_AD_ACCOUNT_ID),
   };
 }

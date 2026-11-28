@@ -31,24 +31,22 @@ export function datosDemo(): Datos {
   const dias = Math.floor((hoy.getTime() - desde.getTime()) / 86400000);
 
   const apps: App[] = [
-    { slug: 'presupuestos', nombre: 'Presupuestos', descripcion: 'Presupuestos prolijos en un minuto, listos para mandar.', precio: 14900, estado: 'disponible' },
-    { slug: 'costeo', nombre: 'Costeo', descripcion: 'Cuánto te cuesta cada producto y a cuánto venderlo.', precio: 19900, estado: 'disponible' },
-    { slug: 'agenda', nombre: 'Agenda', descripcion: 'Tus trabajos de la semana, ordenados.', precio: 12900, estado: 'disponible' },
-    { slug: 'caja', nombre: 'Caja', descripcion: 'Cuánto vendiste y cuánto ganaste, al día.', precio: 9900, estado: 'proximamente' },
+    { slug: 'presupuestos', nombre: 'Presupuestos', descripcion: 'Presupuestos prolijos en un minuto, listos para mandar.', precio: 14900, activa: true },
+    { slug: 'costeo', nombre: 'Costeo', descripcion: 'Cuánto te cuesta cada producto y a cuánto venderlo.', precio: 19900, activa: true },
+    { slug: 'agenda', nombre: 'Agenda', descripcion: 'Tus trabajos de la semana, ordenados.', precio: 12900, activa: true },
+    { slug: 'caja', nombre: 'Caja', descripcion: 'Cuánto vendiste y cuánto ganaste, al día.', precio: 9900, activa: false },
   ].map((a, i) => ({
     ...a,
     id: `app-${i + 1}`,
     tipo: 'unico',
     precio_mensual: 0,
     moneda: 'ARS',
-    url: null,
-    mp_preference_id: a.estado === 'disponible' ? `pref-${i + 1}` : null,
-    mp_link_pago: a.estado === 'disponible' ? `https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=demo-${i + 1}` : null,
+    url: a.activa ? `https://${a.slug}-getlucky.netlify.app` : null,
     mp_plan_id: null,
     created_at: iso(new Date(desde.getTime() + i * 20 * 86400000)),
   })) as App[];
 
-  const disponibles = apps.filter((a) => a.estado === 'disponible');
+  const disponibles = apps.filter((a) => a.activa);
   const pagos: Pago[] = [];
   const licencias: Licencia[] = [];
   const eventos: Evento[] = [];

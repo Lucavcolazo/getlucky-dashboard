@@ -444,6 +444,27 @@ textarea {
 .aviso--ok { background: var(--ok-fondo); color: var(--ok); }
 .aviso--info { background: var(--neutro-fondo); color: var(--texto-suave); }
 
+/* casilla con texto al lado */
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  cursor: pointer;
+}
+
+.check input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.15rem;
+  flex: none;
+  accent-color: var(--negro);
+}
+
+.check > span {
+  display: grid;
+  gap: 0.1rem;
+}
+
 /* confirmación en línea (revocar licencia) */
 .confirmar {
   display: grid;

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { porcentaje } from '@/lib/format';
-import type { EstadoApp, EstadoLicencia, EstadoPago, EstadoSuscripcion } from '@/lib/types';
-import { ESTADOS_APP, ESTADOS_LICENCIA, ESTADOS_PAGO, ESTADOS_SUSCRIPCION } from '@/lib/types';
+import type { EstadoLicencia, EstadoPago, EstadoSuscripcion } from '@/lib/types';
+import { ESTADOS_LICENCIA, ESTADOS_PAGO, ESTADOS_SUSCRIPCION } from '@/lib/types';
 import styles from './ui.module.css';
 
 export function Encabezado({
@@ -74,13 +74,6 @@ export function Kpi({
   );
 }
 
-const tonoApp: Record<EstadoApp, string> = {
-  disponible: 'chip--ok',
-  proximamente: 'chip--naranja',
-  borrador: '',
-  pausada: 'chip--alerta',
-};
-
 const tonoSub: Record<EstadoSuscripcion, string> = {
   activa: 'chip--ok',
   pendiente: 'chip--alerta',
@@ -95,9 +88,12 @@ const tonoPago: Record<EstadoPago, string> = {
   reembolsado: '',
 };
 
-export const ChipApp = ({ estado }: { estado: EstadoApp }) => (
-  <span className={`chip ${tonoApp[estado]}`}>{ESTADOS_APP[estado]}</span>
-);
+/** Si la app se puede comprar. Activa pero sin precio o sin link: no se puede vender todavía. */
+export const ChipApp = ({ app }: { app: { activa: boolean; precio: number; url: string | null } }) => {
+  if (!app.activa) return <span className="chip">inactiva</span>;
+  if (app.precio <= 0 || !app.url) return <span className="chip chip--alerta">falta {app.precio <= 0 ? 'precio' : 'link'}</span>;
+  return <span className="chip chip--ok">a la venta</span>;
+};
 
 export const ChipSuscripcion = ({ estado }: { estado: EstadoSuscripcion }) => (
   <span className={`chip ${tonoSub[estado]}`}>{ESTADOS_SUSCRIPCION[estado]}</span>
