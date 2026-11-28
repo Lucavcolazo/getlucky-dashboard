@@ -1,0 +1,22 @@
+.panel {
+  min-height: 100svh;
+}
+
+.contenido {
+  margin-left: var(--sidebar);
+  min-width: 0;
+}
+
+.sinAcceso {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  max-width: 40rem;
+  padding: clamp(1.5rem, 6vw, 4rem);
+}
+
+@media (max-width: 899px) {
+  .contenido {
+    margin-left: 0;
+  }
+}

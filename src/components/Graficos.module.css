@@ -1,0 +1,137 @@
+.grafico {
+  position: relative;
+  min-width: 0;
+}
+
+.grafico svg {
+  display: block;
+  overflow: visible;
+  touch-action: pan-y;
+}
+
+.grilla {
+  stroke: var(--linea-clara);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.ejeY,
+.ejeX,
+.valorFinal {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  fill: var(--apagado-claro);
+}
+
+.ejeY {
+  text-anchor: end;
+  dominant-baseline: middle;
+}
+
+.ejeX {
+  text-anchor: middle;
+}
+
+.valorFinal {
+  font-size: 12px;
+  font-weight: 500;
+  fill: var(--negro);
+  dominant-baseline: middle;
+}
+
+/* anillo del color de la superficie alrededor de los puntos */
+.punto {
+  stroke: var(--blanco-hueso);
+  stroke-width: 2;
+}
+
+.cruz {
+  stroke: var(--apagado-claro);
+  stroke-width: 1;
+}
+
+.bandaHover {
+  fill: var(--neutro-fondo);
+  opacity: 0.7;
+  rx: 4;
+}
+
+.tooltip {
+  position: absolute;
+  top: 8px;
+  z-index: 2;
+  display: grid;
+  gap: 0.2rem;
+  min-width: 9rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--r-btn);
+  background: var(--negro);
+  color: var(--crema);
+  font-size: 0.875rem;
+  pointer-events: none;
+  box-shadow: 4px 4px 0 var(--naranja);
+}
+
+.tooltipLabel {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--apagado-oscuro);
+}
+
+.tooltipFila {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.tooltipFila strong {
+  margin-left: auto;
+  padding-left: 0.75rem;
+}
+
+.leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  color: var(--texto-suave);
+}
+
+.leyenda li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.leyendaSwatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+
+.tablaVista {
+  margin-top: 0.75rem;
+}
+
+.tablaVista summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--apagado-claro);
+  cursor: pointer;
+}
+
+.tablaVista summary:hover {
+  color: var(--naranja-texto);
+}
+
+.tablaVista[open] summary {
+  margin-bottom: 0.5rem;
+}

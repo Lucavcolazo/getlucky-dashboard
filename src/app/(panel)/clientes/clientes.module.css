@@ -1,0 +1,71 @@
+.filtros {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  align-items: end;
+}
+
+.filtros > :first-child {
+  grid-column: span 2;
+}
+
+.botones {
+  display: flex;
+  gap: 0.5rem;
+}
+
+@media (max-width: 560px) {
+  .filtros > :first-child {
+    grid-column: auto;
+  }
+}
+
+.ficha {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.ficha div {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: 1rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--linea-clara);
+}
+
+.ficha dt {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--apagado-claro);
+}
+
+.ficha dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ficha a {
+  font-weight: 600;
+}
+
+.accionesFila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.accionesFila button {
+  min-height: 2rem;
+  padding: 0.25rem 0.6rem;
+  border: 1.5px solid var(--linea-clara);
+  border-radius: var(--r-chip);
+  background: none;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.accionesFila button:hover {
+  border-color: var(--negro);
+}
