@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { darLicencia, normalizarMail, reembolsarPorPago } from './licencias';
 import type { EstadoPago, EstadoSuscripcion } from './types';
 
 const API = 'https://api.mercadopago.com';
@@ -16,36 +17,106 @@ export class ErrorMp extends Error {
 }
 
 async function mp<T>(path: string): Promise<T> {
-  const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
+  const token = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
   if (!token) throw new Error('Falta MERCADOPAGO_ACCESS_TOKEN');
   const res = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
   if (!res.ok) throw new ErrorMp(`Mercado Pago respondió ${res.status} en ${path}`, res.status);
   return res.json() as Promise<T>;
 }
 
+export interface EstadoToken {
+  ok: boolean;
+  /** por qué falló /users/me (token vencido, revocado, mal copiado) */
+  motivo?: string;
+  cuenta?: string;
+  produccion?: boolean;
+  /** ¿el token puede leer pagos? Es lo que necesita el webhook. */
+  pagos?: { ok: true } | { ok: false; status: number; motivo: string };
+}
+
 /**
- * Verifica el Access Token preguntándole a Mercado Pago de quién es.
- * Devuelve la cuenta (apodo y país) o el motivo del rechazo. No expone el token.
+ * Estado real del Access Token, sin exponerlo:
+ * 1. /users/me: si el token es válido y de quién es.
+ * 2. /v1/payments/search: si puede leer los pagos de esa cuenta (lo que hace el webhook).
+ * Así se distingue un 401 del token de un 401 de la notificación de prueba, que trae
+ * un pago inventado (123456) que no es de tu cuenta.
  */
-export async function verificarToken(): Promise<
-  { ok: true; cuenta: string; produccion: boolean } | { ok: false; motivo: string }
-> {
-  const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
+export async function verificarToken(): Promise<EstadoToken> {
+  const token = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
   if (!token) return { ok: false, motivo: 'no está cargado' };
+  const headers = { Authorization: `Bearer ${token}` };
   try {
-    const res = await fetch(`${API}/users/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-      next: { revalidate: 300 },
-    });
+    const res = await fetch(`${API}/users/me`, { headers, cache: 'no-store' });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, motivo: `Mercado Pago respondió ${res.status}${json?.message ? `: ${json.message}` : ''}` };
+    if (!res.ok) {
+      const motivo =
+        res.status === 401
+          ? 'Mercado Pago dice que no es válido (vencido, revocado o mal copiado)'
+          : `Mercado Pago respondió ${res.status}${json?.message ? `: ${json.message}` : ''}`;
+      return { ok: false, motivo };
+    }
     const cuenta = [json.nickname, json.site_id].filter(Boolean).join(' · ') || `usuario ${json.id}`;
     // los tokens de prueba empiezan con TEST- o pertenecen a usuarios de prueba (nickname TEST...)
     const produccion = !token.startsWith('TEST-') && !String(json.nickname ?? '').toUpperCase().startsWith('TEST');
-    return { ok: true, cuenta, produccion };
+
+    const r2 = await fetch(`${API}/v1/payments/search?limit=1`, { headers, cache: 'no-store' });
+    const pagos: EstadoToken['pagos'] = r2.ok
+      ? { ok: true }
+      : {
+          ok: false,
+          status: r2.status,
+          motivo:
+            r2.status === 401 || r2.status === 403
+              ? 'el token no tiene permiso para leer pagos: usá el Access Token de producción de la misma aplicación donde configuraste el webhook'
+              : `Mercado Pago respondió ${r2.status} al listar pagos`,
+        };
+    return { ok: true, cuenta, produccion, pagos };
   } catch (e) {
     return { ok: false, motivo: e instanceof Error ? e.message : 'no se pudo conectar' };
   }
+}
+
+/**
+ * Crea el link de pago único de una app (preferencia de Checkout Pro).
+ * El mismo link sirve para todos los compradores. external_reference lleva el id de la
+ * app: así el webhook sabe qué licencia dar.
+ * https://www.mercadopago.com.ar/developers/es/reference/preferences/_checkout_preferences/post
+ */
+export async function crearPreferencia(datos: {
+  appId: string;
+  slug: string;
+  nombre: string;
+  precio: number;
+  moneda: string;
+  volverA: string;
+}) {
+  const token = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+  if (!token) throw new Error('Falta MERCADOPAGO_ACCESS_TOKEN');
+  const res = await fetch(`${API}/checkout/preferences`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      items: [
+        {
+          id: datos.slug,
+          title: `${datos.nombre} · getLucky()`,
+          description: 'Pago único. Te llega un mail para entrar.',
+          quantity: 1,
+          unit_price: datos.precio,
+          currency_id: datos.moneda,
+        },
+      ],
+      external_reference: datos.appId,
+      metadata: { app_id: datos.appId, app_slug: datos.slug },
+      back_urls: { success: datos.volverA, pending: datos.volverA, failure: datos.volverA },
+      auto_return: 'approved',
+      statement_descriptor: 'GETLUCKY',
+    }),
+    cache: 'no-store',
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json?.message ?? `Mercado Pago respondió ${res.status}`);
+  return json as { id: string; init_point: string };
 }
 
 /** Link donde el cliente se suscribe a un plan (para mandarlo por MD o ponerlo en la landing). */
@@ -57,7 +128,7 @@ export const linkSuscripcion = (planId: string) =>
  * https://www.mercadopago.com.ar/developers/es/reference/subscriptions/_preapproval_plan/post
  */
 export async function crearPlan(datos: { nombre: string; precio: number; moneda: string; backUrl: string }) {
-  const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
+  const token = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
   if (!token) throw new Error('Falta MERCADOPAGO_ACCESS_TOKEN');
   const res = await fetch(`${API}/preapproval_plan`, {
     method: 'POST',
@@ -147,7 +218,10 @@ interface Payment {
   date_created: string;
   description?: string;
   payer?: { email?: string; first_name?: string; last_name?: string };
-  metadata?: { preapproval_id?: string };
+  metadata?: { preapproval_id?: string; app_id?: string; app_slug?: string };
+  external_reference?: string | null;
+  operation_type?: string;
+  additional_info?: { items?: { id?: string }[] };
 }
 
 async function clientePorEmail(sb: SupabaseClient, email: string | undefined, nombre: string) {
@@ -255,9 +329,9 @@ export async function procesarCobroSuscripcion(sb: SupabaseClient, id: string) {
   });
 }
 
-/** Pago suelto (por ejemplo, un link de pago). */
-export async function procesarPago(sb: SupabaseClient, id: string) {
-  const p = await mp<Payment>(`/v1/payments/${id}`);
+/** Pago de una suscripción que llega como "payment" (solo con SUSCRIPCIONES_ACTIVAS). */
+export async function procesarPagoSuscripcion(sb: SupabaseClient, idOPago: string | Payment) {
+  const p = typeof idOPago === 'string' ? await mp<Payment>(`/v1/payments/${idOPago}`) : idOPago;
   await guardarPago(sb, {
     mpId: String(p.id),
     monto: p.transaction_amount,
@@ -268,4 +342,112 @@ export async function procesarPago(sb: SupabaseClient, id: string) {
     email: p.payer?.email,
     nombre: [p.payer?.first_name, p.payer?.last_name].filter(Boolean).join(' '),
   });
+}
+
+// ---------------------------------------------------------------------------
+// Pago único: el modelo actual de las microapps
+// ---------------------------------------------------------------------------
+
+const esDeSuscripcion = (p: Payment) => Boolean(p.metadata?.preapproval_id) || p.operation_type === 'recurring_payment';
+
+/** Qué app se compró: external_reference (id), metadata o el id del ítem (slug). */
+async function appDelPago(sb: SupabaseClient, p: Payment) {
+  const campos = 'id, slug, nombre, url';
+  const porId = p.external_reference || p.metadata?.app_id;
+  if (porId && /^[0-9a-f-]{36}$/i.test(porId)) {
+    const { data } = await sb.from('apps').select(campos).eq('id', porId).maybeSingle();
+    if (data) return data;
+  }
+  const slug = p.metadata?.app_slug || p.additional_info?.items?.[0]?.id;
+  if (slug) {
+    const { data } = await sb.from('apps').select(campos).eq('slug', slug).maybeSingle();
+    if (data) return data;
+  }
+  return null;
+}
+
+const evento = (sb: SupabaseClient, tipo: string, descripcion: string, payload?: unknown) =>
+  sb.from('eventos').insert({ tipo, fuente: 'mercadopago', descripcion, payload: payload ?? null });
+
+/**
+ * Notificación de un pago único. Idempotente: se puede recibir N veces el mismo pago.
+ * 1. Busca el pago en Mercado Pago (la notificación solo trae el id).
+ * 2. Lo guarda en pagos (upsert por mp_payment_id).
+ * 3. Si está aprobado: busca o invita al comprador por mail y le da la licencia.
+ * 4. Si fue reembolsado o contracargado: marca la licencia como reembolsada.
+ */
+export async function procesarPagoUnico(sb: SupabaseClient, id: string, opciones: { suscripciones: boolean }) {
+  const p = await mp<Payment>(`/v1/payments/${id}`);
+
+  if (esDeSuscripcion(p)) {
+    if (opciones.suscripciones) await procesarPagoSuscripcion(sb, p);
+    return { ignorado: 'pago de suscripción' };
+  }
+
+  const pagoId = String(p.id);
+  const estado = estadoPago(p.status);
+  const email = p.payer?.email ? normalizarMail(p.payer.email) : null;
+  const app = await appDelPago(sb, p);
+
+  // La cuenta de Mercado Pago también recibe pagos que no son de las apps (cobros
+  // personales, QR, etc.). Esos no se guardan: no son ventas. Solo se avisa si el pago
+  // parece de un link de pago del panel (trae referencia) pero la app ya no existe.
+  if (!app) {
+    const pareceNuestro = /^[0-9a-f-]{36}$/i.test(p.external_reference ?? '') || Boolean(p.metadata?.app_slug);
+    if (pareceNuestro && estado === 'aprobado') {
+      const { data: avisado } = await sb.from('eventos').select('id').eq('tipo', 'pago_sin_app').ilike('descripcion', `%${pagoId}%`).limit(1);
+      if (!avisado?.length) {
+        await evento(sb, 'pago_sin_app', `Pago ${pagoId} aprobado de un link cuya app no encuentro: dale la licencia a mano desde Compradores.`, p);
+      }
+    }
+    return { ignorado: 'no es de una app' };
+  }
+
+  const { data: previo } = await sb.from('pagos').select('estado').eq('mp_payment_id', pagoId).maybeSingle();
+  const { error } = await sb.from('pagos').upsert(
+    {
+      mp_payment_id: pagoId,
+      app_id: app.id,
+      email,
+      monto: p.transaction_amount,
+      moneda: p.currency_id,
+      estado,
+      metodo: 'mercadopago',
+      pagado_at: p.date_approved ?? p.date_created,
+    },
+    { onConflict: 'mp_payment_id' },
+  );
+  if (error) throw new Error(`No pude guardar el pago: ${error.message}`);
+  const cambio = !previo || previo.estado !== estado;
+
+  if (estado === 'aprobado') {
+    if (!email) {
+      if (cambio) await evento(sb, 'pago_sin_mail', `Pago ${pagoId} de ${app.nombre} aprobado sin mail del comprador: dale la licencia a mano.`);
+      return { ignorado: 'sin mail' };
+    }
+    const { resultado, invitado } = await darLicencia(sb, { email, app, pagoId });
+    if (resultado === 'creada' || resultado === 'reactivada') {
+      await evento(sb, 'pago_aprobado', `${email} compró ${app.nombre}${invitado ? ' (invitación enviada)' : ''}`);
+    } else if (resultado === 'ya_tenia_otra') {
+      await evento(
+        sb,
+        'pago_duplicado',
+        `${email} pagó ${app.nombre} pero ya tenía la licencia activa (pago ${pagoId}). Revisá si corresponde devolverlo.`,
+      );
+    }
+    return { licencia: resultado };
+  }
+
+  if (estado === 'reembolsado') {
+    const revocada = await reembolsarPorPago(sb, pagoId);
+    if (cambio || revocada) {
+      await evento(sb, 'pago_reembolsado', `Pago ${pagoId} de ${app.nombre} reembolsado${revocada ? ': licencia revocada' : ''}`);
+    }
+    return { reembolso: revocada };
+  }
+
+  if (cambio && estado === 'rechazado') {
+    await evento(sb, 'pago_rechazado', `Pago rechazado de ${app.nombre}${email ? ` (${email})` : ''}`);
+  }
+  return { estado };
 }

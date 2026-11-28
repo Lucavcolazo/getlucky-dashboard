@@ -1,20 +1,32 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { ErrorMp, firmaValida, procesarCobroSuscripcion, procesarPago, procesarSuscripcion } from '@/lib/mercadopago';
+import { suscripcionesActivas } from '@/lib/config';
+import { ErrorMp, firmaValida, procesarCobroSuscripcion, procesarPagoUnico, procesarSuscripcion } from '@/lib/mercadopago';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 // Notificaciones de Mercado Pago. Configurá esta URL en
-// Tus integraciones > tu aplicación > Webhooks, con los eventos:
-// Pagos, Planes y suscripciones.
+// Tus integraciones > tu aplicación > Webhooks, con el evento Pagos.
+// (Planes y suscripciones solo si se prenden las suscripciones con SUSCRIPCIONES_ACTIVAS=true.)
+//
+// Es idempotente: Mercado Pago reintenta y puede mandar el mismo pago varias veces;
+// la licencia se crea una sola vez (índice único en core.licencias.pago_id).
+
+const TIPOS_SUSCRIPCION = ['subscription_preapproval', 'subscription_authorized_payment', 'subscription_preapproval_plan'];
+
 export async function POST(req: NextRequest) {
   const url = req.nextUrl;
   const body = await req.json().catch(() => ({}));
   const tipo: string = body.type ?? url.searchParams.get('type') ?? body.topic ?? '';
   const dataId: string | null = url.searchParams.get('data.id') ?? body.data?.id?.toString() ?? null;
 
+  // (a) La firma: que la notificación venga de verdad de Mercado Pago.
   if (!firmaValida(req.headers, dataId)) {
     return NextResponse.json({ error: 'firma inválida' }, { status: 401 });
   }
   if (!dataId) return NextResponse.json({ ok: true, ignorado: 'sin id' });
+
+  if (TIPOS_SUSCRIPCION.includes(tipo) && !suscripcionesActivas) {
+    return NextResponse.json({ ok: true, ignorado: `${tipo} (suscripciones desactivadas)` });
+  }
 
   // Faltan variables: se avisa claro (solo llega acá quien tiene la firma, o sea Mercado Pago).
   const faltan = ['SUPABASE_SERVICE_ROLE_KEY', 'MERCADOPAGO_ACCESS_TOKEN'].filter((k) => !process.env[k]);
@@ -26,24 +38,27 @@ export async function POST(req: NextRequest) {
   let sb: ReturnType<typeof supabaseAdmin> | null = null;
   try {
     sb = supabaseAdmin();
+    // (b) a (e): buscar el pago, el mail, el usuario (o invitarlo) y crear la licencia.
+    if (tipo === 'payment') {
+      const r = await procesarPagoUnico(sb, dataId, { suscripciones: suscripcionesActivas });
+      return NextResponse.json({ ok: true, ...r });
+    }
     if (tipo === 'subscription_preapproval') await procesarSuscripcion(sb, dataId);
     else if (tipo === 'subscription_authorized_payment') await procesarCobroSuscripcion(sb, dataId);
-    else if (tipo === 'payment') await procesarPago(sb, dataId);
     else return NextResponse.json({ ok: true, ignorado: tipo });
     return NextResponse.json({ ok: true });
   } catch (e) {
     const prueba = body.live_mode === false;
 
-    // Firma válida pero Mercado Pago no encuentra el recurso: es la notificación de prueba
-    // (trae un id inventado como 123456). Se registra y se responde OK.
+    // Firma válida pero Mercado Pago no encuentra el pago: es la notificación de prueba del
+    // panel de Mercado Pago, que trae un id inventado (123456) que no es de tu cuenta. Para
+    // esos ids Mercado Pago responde 404 o 401 aunque el token esté bien. Se registra y se
+    // responde OK. El estado real del token (y si puede leer pagos) se ve en Conexiones.
     if (e instanceof ErrorMp && (e.status === 404 || (prueba && e.status >= 400 && e.status < 500))) {
-      // El pago de prueba no es de tu cuenta, así que Mercado Pago puede responder 404 o 401.
-      // El estado real del token se ve en Conexiones.
-      const aviso = e.status === 404 ? '' : ` Mercado Pago respondió ${e.status} al buscar el pago de prueba; el estado del token se ve en Conexiones.`;
       await sb?.from('eventos').insert({
         tipo: 'notificacion_prueba',
         fuente: 'mercadopago',
-        descripcion: `Notificación de prueba recibida (${tipo || 'sin tipo'} ${dataId}): la firma es válida.${aviso}`,
+        descripcion: `Notificación de prueba recibida (${tipo || 'sin tipo'} ${dataId}): la firma es válida. Mercado Pago respondió ${e.status} al buscar el pago inventado, es lo esperado.`,
       });
       return NextResponse.json({ ok: true, prueba: true });
     }
@@ -58,7 +73,7 @@ export async function POST(req: NextRequest) {
         () => undefined,
         () => undefined,
       );
-    // 500 para que Mercado Pago reintente más tarde
+    // 500 para que Mercado Pago reintente más tarde (es idempotente, no duplica nada)
     return NextResponse.json({ error: 'no se pudo procesar', detalle }, { status: 500 });
   }
 }

@@ -139,6 +139,13 @@ textarea {
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.045em;
+  /* un mail largo (ficha de comprador) corta en vez de salirse de la pantalla */
+  overflow-wrap: anywhere;
+}
+
+.titulo--chico {
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
+  line-height: 1.1;
 }
 
 .bajada {
@@ -262,6 +269,12 @@ textarea {
   --btn-sombra: #050403;
   background: var(--naranja);
   color: var(--negro);
+}
+
+.btn--peligro {
+  --btn-sombra: var(--negro);
+  background: var(--error);
+  color: #fff;
 }
 
 .btn--chico {
@@ -430,6 +443,29 @@ textarea {
 .aviso--error { background: var(--error-fondo); color: var(--error); }
 .aviso--ok { background: var(--ok-fondo); color: var(--ok); }
 .aviso--info { background: var(--neutro-fondo); color: var(--texto-suave); }
+
+/* confirmación en línea (revocar licencia) */
+.confirmar {
+  display: grid;
+  gap: 0.6rem;
+  max-width: 34rem;
+  padding: 0.85rem 1rem;
+  border: 1.5px solid var(--error);
+  border-radius: var(--r-btn);
+  background: var(--error-fondo);
+}
+
+.confirmar__texto {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--negro);
+}
+
+.confirmar__botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 
 /* ---------- vacío ---------- */
 

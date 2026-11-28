@@ -1,25 +1,28 @@
 import Link from 'next/link';
 import { porcentaje } from '@/lib/format';
-import type { EstadoApp, EstadoPago, EstadoSuscripcion } from '@/lib/types';
-import { ESTADOS_APP, ESTADOS_PAGO, ESTADOS_SUSCRIPCION } from '@/lib/types';
+import type { EstadoApp, EstadoLicencia, EstadoPago, EstadoSuscripcion } from '@/lib/types';
+import { ESTADOS_APP, ESTADOS_LICENCIA, ESTADOS_PAGO, ESTADOS_SUSCRIPCION } from '@/lib/types';
 import styles from './ui.module.css';
 
 export function Encabezado({
   etiqueta,
   titulo,
   bajada,
+  chico = false,
   children,
 }: {
   etiqueta: string;
   titulo: string;
   bajada?: string;
+  /** títulos largos, como un mail */
+  chico?: boolean;
   children?: React.ReactNode;
 }) {
   return (
     <div className="pagina__head">
       <div>
         <p className="etiqueta">{etiqueta}</p>
-        <h1 className="titulo">{titulo}</h1>
+        <h1 className={chico ? 'titulo titulo--chico' : 'titulo'}>{titulo}</h1>
         {bajada && <p className="bajada">{bajada}</p>}
       </div>
       {children && <div className={styles.acciones}>{children}</div>}
@@ -102,6 +105,10 @@ export const ChipSuscripcion = ({ estado }: { estado: EstadoSuscripcion }) => (
 
 export const ChipPago = ({ estado }: { estado: EstadoPago }) => (
   <span className={`chip ${tonoPago[estado]}`}>{ESTADOS_PAGO[estado]}</span>
+);
+
+export const ChipLicencia = ({ estado }: { estado: EstadoLicencia }) => (
+  <span className={`chip ${estado === 'activa' ? 'chip--ok' : 'chip--error'}`}>{ESTADOS_LICENCIA[estado]}</span>
 );
 
 export function Vacio({ titulo, texto, accion }: { titulo: string; texto: string; accion?: { href: string; label: string } }) {

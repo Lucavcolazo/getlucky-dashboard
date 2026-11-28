@@ -3,16 +3,24 @@ export type Origen = 'meta_ads' | 'instagram' | 'referido' | 'organico' | 'otro'
 export type EstadoSuscripcion = 'pendiente' | 'activa' | 'pausada' | 'cancelada';
 export type EstadoPago = 'aprobado' | 'pendiente' | 'rechazado' | 'reembolsado';
 export type MetodoPago = 'mercadopago' | 'transferencia' | 'efectivo' | 'otro';
+export type EstadoLicencia = 'activa' | 'reembolsada';
+export type TipoApp = 'unico' | 'mensual';
 
 export interface App {
   id: string;
   slug: string;
   nombre: string;
   descripcion: string;
+  /** precio de pago único */
+  precio: number;
+  tipo: TipoApp;
+  /** para las apps por suscripción (desactivadas por ahora) */
   precio_mensual: number;
   moneda: string;
   estado: EstadoApp;
   url: string | null;
+  mp_preference_id: string | null;
+  mp_link_pago: string | null;
   mp_plan_id: string | null;
   created_at: string;
 }
@@ -50,9 +58,22 @@ export interface Pago {
   moneda: string;
   estado: EstadoPago;
   metodo: MetodoPago;
+  /** mail del comprador */
+  email: string | null;
   mp_payment_id: string | null;
   pagado_at: string;
   created_at: string;
+}
+
+/** core.licencias + el mail del usuario de Auth. `app` es el slug de la app. */
+export interface Licencia {
+  id: string;
+  user_id: string;
+  email: string;
+  app: string;
+  comprada_el: string;
+  pago_id: string | null;
+  estado: EstadoLicencia;
 }
 
 export interface Evento {
@@ -68,7 +89,10 @@ export interface Datos {
   clientes: Cliente[];
   suscripciones: Suscripcion[];
   pagos: Pago[];
+  licencias: Licencia[];
   eventos: Evento[];
+  /** algo de la base que falta configurar (por ejemplo, la migración 002) */
+  aviso?: string;
 }
 
 export const ORIGENES: Record<Origen, string> = {
@@ -98,6 +122,11 @@ export const ESTADOS_PAGO: Record<EstadoPago, string> = {
   pendiente: 'pendiente',
   rechazado: 'rechazado',
   reembolsado: 'reembolsado',
+};
+
+export const ESTADOS_LICENCIA: Record<EstadoLicencia, string> = {
+  activa: 'activa',
+  reembolsada: 'reembolsada',
 };
 
 export const METODOS_PAGO: Record<MetodoPago, string> = {

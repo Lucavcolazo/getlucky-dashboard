@@ -3,17 +3,17 @@ import { ChipApp, Encabezado, Vacio } from '@/components/ui';
 import { colorDeApp } from '@/lib/colores';
 import { getDatos } from '@/lib/data';
 import { numero, plata } from '@/lib/format';
-import { porApp } from '@/lib/metrics';
+import { ventasPorApp } from '@/lib/metrics';
 
 export const metadata = { title: 'Apps' };
 
 export default async function AppsPage() {
   const d = await getDatos();
-  const filas = porApp(d);
+  const filas = ventasPorApp(d);
 
   return (
     <div className="pagina">
-      <Encabezado etiqueta="// apps" titulo="Las apps." bajada="Cada microapp, su precio y cuánto deja por mes.">
+      <Encabezado etiqueta="// apps" titulo="Las apps." bajada="Cada microapp, su precio y cuánto vendió.">
         <Link href="/apps/nueva" className="btn btn--negro">
           Nueva app
         </Link>
@@ -28,14 +28,15 @@ export default async function AppsPage() {
                   <th scope="col">App</th>
                   <th scope="col">Estado</th>
                   <th scope="col" className="num">Precio</th>
-                  <th scope="col" className="num">Activos</th>
-                  <th scope="col" className="num">Recurrente</th>
-                  <th scope="col" className="num">Cobrado 30 días</th>
-                  <th scope="col" className="num">Bajas 90 días</th>
+                  <th scope="col" className="num">Ventas</th>
+                  <th scope="col" className="num">Ingresos</th>
+                  <th scope="col" className="num">Ventas 30 días</th>
+                  <th scope="col" className="num">Licencias activas</th>
+                  <th scope="col">Link de pago</th>
                 </tr>
               </thead>
               <tbody>
-                {filas.map(({ app, activos, mrr, ingresos30, bajas90 }) => (
+                {filas.map(({ app, ventas, ingresos, ventas30, licenciasActivas }) => (
                   <tr key={app.id}>
                     <td>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem' }}>
@@ -50,11 +51,14 @@ export default async function AppsPage() {
                     <td>
                       <ChipApp estado={app.estado} />
                     </td>
-                    <td className="num">{plata(app.precio_mensual)}</td>
-                    <td className="num">{numero(activos)}</td>
-                    <td className="num">{plata(mrr)}</td>
-                    <td className="num">{plata(ingresos30)}</td>
-                    <td className="num">{numero(bajas90)}</td>
+                    <td className="num">{plata(app.precio)}</td>
+                    <td className="num">{numero(ventas)}</td>
+                    <td className="num">{plata(ingresos)}</td>
+                    <td className="num">{numero(ventas30)}</td>
+                    <td className="num">{numero(licenciasActivas)}</td>
+                    <td>
+                      <span className={`chip ${app.mp_link_pago ? 'chip--ok' : 'chip--alerta'}`}>{app.mp_link_pago ? 'listo' : 'sin link'}</span>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -63,7 +67,7 @@ export default async function AppsPage() {
         ) : (
           <Vacio
             titulo="Todavía no hay apps."
-            texto="Creá la primera para empezar a cargar clientes y suscripciones."
+            texto="Creá la primera, generá su link de pago y mandalo por MD."
             accion={{ href: '/apps/nueva', label: 'Crear app' }}
           />
         )}

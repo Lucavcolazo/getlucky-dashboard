@@ -1,6 +1,6 @@
 // Métricas calculadas a partir de las filas. Funciones puras: sirven igual para
 // los datos reales y para el modo demo.
-import type { App, Datos, Origen, Suscripcion } from './types';
+import type { App, Datos, Origen, Pago, Suscripcion } from './types';
 
 export const claveMes = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 
@@ -143,6 +143,86 @@ export function porOrigen(d: Datos): FilaOrigen[] {
     })
     .filter((f) => f.clientes > 0);
 }
+
+// ---------------------------------------------------------------------------
+// Pago único (el modelo actual): una venta = un pago aprobado.
+// ---------------------------------------------------------------------------
+
+export const ventas = (pagos: Pago[]) => pagos.filter((p) => p.estado === 'aprobado');
+
+const sumar = (pagos: Pago[]) => pagos.reduce((t, p) => t + p.monto, 0);
+
+export interface PuntoVentas {
+  mes: string;
+  ventas: number;
+  ingresos: number;
+}
+
+export function ventasPorMes(d: Datos, meses = 12, appId?: string): PuntoVentas[] {
+  const base = ventas(d.pagos).filter((p) => !appId || p.app_id === appId);
+  return ultimosMeses(meses).map((mes) => {
+    const delMes = base.filter((p) => p.pagado_at.slice(0, 7) === mes);
+    return { mes, ventas: delMes.length, ingresos: sumar(delMes) };
+  });
+}
+
+export interface ResumenVentas {
+  ventasMes: number;
+  ventasMesAnterior: number;
+  ingresosMes: number;
+  ingresosMesAnterior: number;
+  ticketMes: number;
+  ticketMesAnterior: number;
+  licenciasActivas: number;
+  licenciasManuales: number;
+  pagosPendientes: number;
+  /** pagos aprobados de Mercado Pago que no tienen licencia (revisar el webhook o darla a mano) */
+  pagosSinLicencia: Pago[];
+}
+
+export function resumenVentas(d: Datos): ResumenVentas {
+  const [ant, act] = ventasPorMes(d, 2);
+  const activas = d.licencias.filter((l) => l.estado === 'activa');
+  const conLicencia = new Set(d.licencias.map((l) => l.pago_id).filter(Boolean));
+  return {
+    ventasMes: act.ventas,
+    ventasMesAnterior: ant.ventas,
+    ingresosMes: act.ingresos,
+    ingresosMesAnterior: ant.ingresos,
+    ticketMes: act.ventas ? act.ingresos / act.ventas : 0,
+    ticketMesAnterior: ant.ventas ? ant.ingresos / ant.ventas : 0,
+    licenciasActivas: activas.length,
+    licenciasManuales: activas.filter((l) => !l.pago_id).length,
+    pagosPendientes: d.pagos.filter((p) => p.estado === 'pendiente').length,
+    pagosSinLicencia: ventas(d.pagos).filter((p) => p.mp_payment_id && !conLicencia.has(p.mp_payment_id)),
+  };
+}
+
+export interface FilaVentasApp {
+  app: App;
+  ventas: number;
+  ingresos: number;
+  ventas30: number;
+  licenciasActivas: number;
+}
+
+/** Ventas e ingresos de cada app. `desde` limita el período (por defecto, todo). */
+export function ventasPorApp(d: Datos, desde = 0): FilaVentasApp[] {
+  const hace30 = Date.now() - 30 * 86400000;
+  return d.apps.map((app) => {
+    const deLaApp = ventas(d.pagos).filter((p) => p.app_id === app.id);
+    const periodo = deLaApp.filter((p) => new Date(p.pagado_at).getTime() >= desde);
+    return {
+      app,
+      ventas: periodo.length,
+      ingresos: sumar(periodo),
+      ventas30: deLaApp.filter((p) => new Date(p.pagado_at).getTime() >= hace30).length,
+      licenciasActivas: d.licencias.filter((l) => l.app === app.slug && l.estado === 'activa').length,
+    };
+  });
+}
+
+export const inicioDeMes = (hoy = new Date()) => new Date(hoy.getFullYear(), hoy.getMonth(), 1).getTime();
 
 /** Variación relativa entre dos valores (null si no hay base). */
 export const variacion = (actual: number, anterior: number) => (anterior ? (actual - anterior) / anterior : null);

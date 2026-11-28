@@ -82,3 +82,49 @@
 .webhookFila code {
   padding: 0.35rem 0.6rem;
 }
+
+/* estado del token de Mercado Pago */
+.token {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.token div {
+  display: grid;
+  grid-template-columns: 10rem 1fr;
+  gap: 0.75rem;
+}
+
+.token dt {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.token dd {
+  margin: 0;
+  color: var(--negro);
+}
+
+.tokenNota {
+  margin-top: 0.6rem;
+  font-size: 0.875rem;
+  color: var(--texto-suave);
+}
+
+@media (max-width: 560px) {
+  .token div {
+    grid-template-columns: 1fr;
+    gap: 0.1rem;
+  }
+}
+
+.lista {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  padding-left: 1.1rem;
+  max-width: 75ch;
+  color: var(--texto-suave);
+}

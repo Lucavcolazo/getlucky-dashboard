@@ -2,8 +2,11 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { config, isDemo } from './config';
-import { crearPlan } from './mercadopago';
+import { errorSiNoEsAdmin, esMailAdmin, mailAdmin } from './auth';
+import { config, isDemo, suscripcionesActivas } from './config';
+import { darLicencia, normalizarMail, revocarLicenciaPorId } from './licencias';
+import { crearPlan, crearPreferencia } from './mercadopago';
+import { supabaseAdmin } from './supabase/admin';
 import { supabaseServer } from './supabase/server';
 
 export interface Resultado {
@@ -11,7 +14,11 @@ export interface Resultado {
   ok?: string;
 }
 
-const DEMO: Resultado = { error: 'Modo demo: conectá Supabase para guardar cambios.' };
+/** Cada acción se protege sola: solo el mail de ADMIN_EMAIL puede escribir. */
+async function guardia(): Promise<Resultado | null> {
+  const error = await errorSiNoEsAdmin();
+  return error ? { error } : null;
+}
 
 const texto = (f: FormData, k: string) => {
   const v = String(f.get(k) ?? '').trim();
@@ -41,6 +48,10 @@ export async function iniciarSesion(_: Resultado, f: FormData): Promise<Resultad
   const email = texto(f, 'email');
   const password = texto(f, 'password');
   if (!email || !password) return { error: 'Completá el mail y la contraseña.' };
+  if (!mailAdmin()) return { error: 'Falta ADMIN_EMAIL en las variables de entorno del panel.' };
+  // El panel es solo para un mail. Los compradores tienen usuario en el mismo Supabase,
+  // pero acá no entran (mismo mensaje que una contraseña mal, para no dar pistas).
+  if (!esMailAdmin(email)) return { error: 'Mail o contraseña incorrectos.' };
 
   const sb = await supabaseServer();
   const { error } = await sb.auth.signInWithPassword({ email, password });
@@ -61,31 +72,40 @@ export async function cerrarSesion() {
 // ---------------------------------------------------------------------------
 
 export async function guardarApp(_: Resultado, f: FormData): Promise<Resultado> {
-  if (isDemo) return DEMO;
+  const bloqueo = await guardia();
+  if (bloqueo) return bloqueo;
   const id = texto(f, 'id');
   const nombre = texto(f, 'nombre');
-  const precio = numero(f, 'precio_mensual');
+  const precio = numero(f, 'precio');
   if (!nombre) return { error: 'La app necesita un nombre.' };
   if (Number.isNaN(precio) || precio < 0) return { error: 'El precio tiene que ser un número.' };
 
-  const fila = {
+  const fila: Record<string, unknown> = {
     nombre,
     slug:
       texto(f, 'slug') ??
       nombre.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
     descripcion: texto(f, 'descripcion') ?? '',
-    precio_mensual: precio,
+    precio,
     estado: texto(f, 'estado') ?? 'borrador',
     url: texto(f, 'url'),
-    mp_plan_id: texto(f, 'mp_plan_id'),
   };
+  if (suscripcionesActivas) {
+    const mensual = numero(f, 'precio_mensual');
+    if (!Number.isNaN(mensual)) fila.precio_mensual = mensual;
+    fila.mp_plan_id = texto(f, 'mp_plan_id');
+  }
 
   const sb = await supabaseServer();
   if (id) {
+    // Si cambia el precio, el link de pago viejo cobra el precio anterior: se descarta.
+    const { data: antes } = await sb.from('apps').select('precio, mp_link_pago').eq('id', id).single();
+    const cambioPrecio = antes?.mp_link_pago && Number(antes.precio) !== precio;
+    if (cambioPrecio) Object.assign(fila, { mp_link_pago: null, mp_preference_id: null });
     const { error } = await sb.from('apps').update(fila).eq('id', id);
-    if (error) return { error: error.message };
+    if (error) return { error: error.code === '23505' ? 'Ya existe una app con ese identificador.' : error.message };
     refrescar();
-    return { ok: 'Cambios guardados.' };
+    return { ok: cambioPrecio ? 'Cambios guardados. Cambió el precio: creá un link de pago nuevo.' : 'Cambios guardados.' };
   }
   const { data, error } = await sb.from('apps').insert(fila).select('id').single();
   if (error) return { error: error.code === '23505' ? 'Ya existe una app con ese identificador.' : error.message };
@@ -96,7 +116,9 @@ export async function guardarApp(_: Resultado, f: FormData): Promise<Resultado> 
 
 /** Crea el plan de suscripción de la app en Mercado Pago y guarda su id. */
 export async function crearPlanMercadoPago(_: Resultado, f: FormData): Promise<Resultado> {
-  if (isDemo) return DEMO;
+  const bloqueo = await guardia();
+  if (bloqueo) return bloqueo;
+  if (!suscripcionesActivas) return { error: 'Las suscripciones están desactivadas (SUSCRIPCIONES_ACTIVAS).' };
   if (!process.env.MERCADOPAGO_ACCESS_TOKEN) return { error: 'Falta cargar MERCADOPAGO_ACCESS_TOKEN en las variables de entorno.' };
   const id = texto(f, 'id');
   if (!id) return { error: 'Falta la app.' };
@@ -124,12 +146,122 @@ export async function crearPlanMercadoPago(_: Resultado, f: FormData): Promise<R
   }
 }
 
+/** Crea el link de pago único de la app (preferencia de Checkout Pro) y lo guarda. */
+export async function crearLinkPago(_: Resultado, f: FormData): Promise<Resultado> {
+  const bloqueo = await guardia();
+  if (bloqueo) return bloqueo;
+  if (!process.env.MERCADOPAGO_ACCESS_TOKEN) return { error: 'Falta cargar MERCADOPAGO_ACCESS_TOKEN en las variables de entorno.' };
+  const id = texto(f, 'id');
+  if (!id) return { error: 'Falta la app.' };
+
+  const sb = await supabaseServer();
+  const { data: app, error: e1 } = await sb.from('apps').select('id, slug, nombre, precio, moneda, url').eq('id', id).single();
+  if (e1 || !app) return { error: 'No encontré esa app.' };
+  if (Number(app.precio) <= 0) return { error: 'Poné un precio mayor a cero antes de crear el link.' };
+
+  try {
+    const pref = await crearPreferencia({
+      appId: app.id,
+      slug: app.slug,
+      nombre: app.nombre,
+      precio: Number(app.precio),
+      moneda: app.moneda ?? 'ARS',
+      volverA: app.url ?? config.landingUrl,
+    });
+    const { error } = await sb.from('apps').update({ mp_preference_id: pref.id, mp_link_pago: pref.init_point }).eq('id', id);
+    if (error) return { error: `El link se creó en Mercado Pago pero no se pudo guardar: ${error.message}` };
+    await registrarEvento('link_pago', `Link de pago creado para ${app.nombre}`);
+    refrescar();
+    return { ok: 'Link creado. Ya lo podés mandar por MD.' };
+  } catch (e) {
+    return { error: `Mercado Pago no aceptó el link: ${e instanceof Error ? e.message : 'error desconocido'}` };
+  }
+}
+
 // ---------------------------------------------------------------------------
-// Clientes
+// Licencias (con service_role, solo en el servidor y solo después de la guardia)
+// ---------------------------------------------------------------------------
+
+/**
+ * Dar licencia a mano: pilotos, regalos o pagos por transferencia.
+ * Si el mail no tiene usuario, lo invita. Si cobraste por fuera, registra el pago.
+ */
+export async function darLicenciaManual(_: Resultado, f: FormData): Promise<Resultado> {
+  const bloqueo = await guardia();
+  if (bloqueo) return bloqueo;
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return { error: 'Falta SUPABASE_SERVICE_ROLE_KEY en las variables de entorno.' };
+
+  const email = texto(f, 'email');
+  const appId = texto(f, 'app_id');
+  const monto = texto(f, 'monto') ? numero(f, 'monto') : 0;
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Poné un mail válido.' };
+  if (!appId) return { error: 'Elegí la app.' };
+  if (Number.isNaN(monto) || monto < 0) return { error: 'El monto tiene que ser un número.' };
+
+  const sb = supabaseAdmin();
+  const { data: app } = await sb.from('apps').select('id, slug, nombre, url, moneda').eq('id', appId).single();
+  if (!app) return { error: 'No encontré esa app.' };
+
+  try {
+    const mail = normalizarMail(email);
+    const { resultado, invitado } = await darLicencia(sb, { email: mail, app, pagoId: null });
+    if (resultado === 'ya_tenia_otra' || resultado === 'ya_existia') return { error: `${mail} ya tiene ${app.nombre} activa.` };
+
+    if (monto > 0) {
+      await sb.from('pagos').insert({
+        app_id: app.id,
+        email: mail,
+        monto,
+        moneda: app.moneda ?? 'ARS',
+        estado: 'aprobado',
+        metodo: texto(f, 'metodo') ?? 'transferencia',
+      });
+    }
+    await sb.from('eventos').insert({
+      tipo: 'licencia_manual',
+      fuente: 'manual',
+      descripcion: `Licencia de ${app.nombre} para ${mail}${resultado === 'reactivada' ? ' (reactivada)' : ''}${invitado ? ' · invitación enviada' : ''}`,
+    });
+    refrescar();
+    return {
+      ok: `Listo: ${mail} tiene ${app.nombre}.${invitado ? ' Le llegó un mail para entrar.' : ' Ya tenía usuario, entra con su mail de siempre.'}`,
+    };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'No se pudo dar la licencia.' };
+  }
+}
+
+/** Revocar licencia (reembolsos). La licencia queda como reembolsada, no se borra. */
+export async function revocarLicencia(_: Resultado, f: FormData): Promise<Resultado> {
+  const bloqueo = await guardia();
+  if (bloqueo) return bloqueo;
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return { error: 'Falta SUPABASE_SERVICE_ROLE_KEY en las variables de entorno.' };
+  const id = texto(f, 'id');
+  if (!id) return { error: 'Falta la licencia.' };
+
+  try {
+    const sb = supabaseAdmin();
+    const lic = await revocarLicenciaPorId(sb, id);
+    if (!lic) return { error: 'No encontré esa licencia.' };
+    await sb.from('eventos').insert({
+      tipo: 'licencia_revocada',
+      fuente: 'manual',
+      descripcion: `Licencia de ${lic.app} revocada${texto(f, 'email') ? ` a ${texto(f, 'email')}` : ''}. Si hubo pago, devolvelo desde Mercado Pago.`,
+    });
+    refrescar();
+    return { ok: 'Licencia revocada.' };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'No se pudo revocar.' };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Clientes y suscripciones: apagados con SUSCRIPCIONES_ACTIVAS=false (para más adelante)
 // ---------------------------------------------------------------------------
 
 export async function guardarCliente(_: Resultado, f: FormData): Promise<Resultado> {
-  if (isDemo) return DEMO;
+  const bloqueo = await guardia();
+  if (bloqueo) return bloqueo;
   const id = texto(f, 'id');
   const nombre = texto(f, 'nombre');
   if (!nombre) return { error: 'El cliente necesita un nombre.' };
@@ -163,7 +295,8 @@ export async function guardarCliente(_: Resultado, f: FormData): Promise<Resulta
 // ---------------------------------------------------------------------------
 
 export async function crearSuscripcion(_: Resultado, f: FormData): Promise<Resultado> {
-  if (isDemo) return DEMO;
+  const bloqueo = await guardia();
+  if (bloqueo) return bloqueo;
   const cliente_id = texto(f, 'cliente_id');
   const app_id = texto(f, 'app_id');
   const precio = numero(f, 'precio_mensual');
@@ -185,7 +318,7 @@ export async function crearSuscripcion(_: Resultado, f: FormData): Promise<Resul
 }
 
 export async function cambiarEstadoSuscripcion(f: FormData) {
-  if (isDemo) return;
+  if (await guardia()) return;
   const id = texto(f, 'id');
   const estado = texto(f, 'estado');
   if (!id || !estado) return;
@@ -203,7 +336,8 @@ export async function cambiarEstadoSuscripcion(f: FormData) {
 // ---------------------------------------------------------------------------
 
 export async function registrarPago(_: Resultado, f: FormData): Promise<Resultado> {
-  if (isDemo) return DEMO;
+  const bloqueo = await guardia();
+  if (bloqueo) return bloqueo;
   const suscripcion_id = texto(f, 'suscripcion_id');
   const monto = numero(f, 'monto');
   if (!suscripcion_id) return { error: 'Elegí la suscripción que se está pagando.' };

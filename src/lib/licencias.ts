@@ -1,0 +1,124 @@
+import 'server-only';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { config } from './config';
+
+// Alta y baja de licencias (core.licencias). Lo usan el webhook de Mercado Pago y las
+// acciones "Dar licencia" y "Revocar licencia". Siempre con el cliente service_role,
+// que solo existe en el servidor.
+
+const licencias = (sb: SupabaseClient) => sb.schema('core').from('licencias');
+
+export const normalizarMail = (email: string) => email.trim().toLowerCase();
+
+export interface AppLicencia {
+  slug: string;
+  nombre: string;
+  url: string | null;
+}
+
+/** Busca el usuario de Auth por mail. Si no existe, lo invita (le llega un mail para entrar). */
+async function usuarioOInvitar(sb: SupabaseClient, email: string, redirectTo: string) {
+  const buscar = async () => {
+    const { data, error } = await sb.schema('core').rpc('usuario_por_email', { p_email: email });
+    if (error) throw new Error(`No pude buscar el usuario ${email}: ${error.message}`);
+    return (data as string | null) ?? null;
+  };
+
+  const existente = await buscar();
+  if (existente) return { userId: existente, invitado: false };
+
+  const { data, error } = await sb.auth.admin.inviteUserByEmail(email, { redirectTo });
+  if (error) {
+    // Dos notificaciones al mismo tiempo: la otra ya lo creó.
+    if (error.code === 'email_exists' || error.status === 422) {
+      const otra = await buscar();
+      if (otra) return { userId: otra, invitado: false };
+    }
+    throw new Error(`No pude invitar a ${email}: ${error.message}`);
+  }
+  return { userId: data.user.id, invitado: true };
+}
+
+export type ResultadoLicencia = 'creada' | 'reactivada' | 'ya_existia' | 'ya_tenia_otra';
+
+/**
+ * Da una licencia de `app` a `email`. Idempotente:
+ * - si ya hay una licencia con ese `pagoId`, no hace nada (el mismo pago llegó dos veces);
+ * - si el usuario ya existe, no lo vuelve a invitar;
+ * - si ya tenía la app activa, no duplica (avisa: pagó dos veces la misma app);
+ * - si la tenía reembolsada, la reactiva.
+ * `pagoId` es el id del pago de Mercado Pago, o null si la diste a mano.
+ */
+export async function darLicencia(
+  sb: SupabaseClient,
+  { email, app, pagoId }: { email: string; app: AppLicencia; pagoId: string | null },
+): Promise<{ resultado: ResultadoLicencia; invitado: boolean }> {
+  const mail = normalizarMail(email);
+
+  if (pagoId) {
+    const { data, error } = await licencias(sb).select('id').eq('pago_id', pagoId).maybeSingle();
+    if (error) throw new Error(`No pude leer las licencias: ${error.message}`);
+    if (data) return { resultado: 'ya_existia', invitado: false };
+  }
+
+  const { userId, invitado } = await usuarioOInvitar(sb, mail, app.url ?? config.landingUrl);
+
+  const { data: previa, error: e1 } = await licencias(sb)
+    .select('id, estado, pago_id')
+    .eq('user_id', userId)
+    .eq('app', app.slug)
+    .maybeSingle();
+  if (e1) throw new Error(`No pude leer las licencias: ${e1.message}`);
+
+  if (previa?.estado === 'activa') return { resultado: 'ya_tenia_otra', invitado };
+
+  if (previa) {
+    const { error } = await licencias(sb)
+      .update({ estado: 'activa', pago_id: pagoId, comprada_el: new Date().toISOString() })
+      .eq('id', previa.id);
+    if (error) throw new Error(`No pude reactivar la licencia: ${error.message}`);
+    return { resultado: 'reactivada', invitado };
+  }
+
+  const { error } = await licencias(sb).insert({ user_id: userId, app: app.slug, pago_id: pagoId, estado: 'activa' });
+  if (error) {
+    // Choque con el índice único de pago_id o con (user_id, app): otra notificación ganó la carrera.
+    if (error.code === '23505') return { resultado: 'ya_existia', invitado };
+    throw new Error(`No pude crear la licencia: ${error.message}`);
+  }
+  return { resultado: 'creada', invitado };
+}
+
+/** Marca como reembolsada la licencia de un pago (cuando Mercado Pago avisa un reembolso). */
+export async function reembolsarPorPago(sb: SupabaseClient, pagoId: string) {
+  const { data, error } = await licencias(sb)
+    .update({ estado: 'reembolsada' })
+    .eq('pago_id', pagoId)
+    .eq('estado', 'activa')
+    .select('id');
+  if (error) throw new Error(`No pude revocar la licencia: ${error.message}`);
+  return (data ?? []).length > 0;
+}
+
+/** Revoca una licencia por id (botón "Revocar licencia"). */
+export async function revocarLicenciaPorId(sb: SupabaseClient, id: string) {
+  const { data, error } = await licencias(sb).update({ estado: 'reembolsada' }).eq('id', id).select('app').maybeSingle();
+  if (error) throw new Error(`No pude revocar la licencia: ${error.message}`);
+  return data as { app: string } | null;
+}
+
+/**
+ * ¿El servidor puede escribir en core.licencias? Falla si no se corrió la migración 002
+ * o si el schema core no está expuesto en Settings > API.
+ */
+export async function chequearLicencias(sb: SupabaseClient): Promise<{ ok: true } | { ok: false; motivo: string }> {
+  const { error } = await licencias(sb).select('id', { head: true, count: 'exact' }).limit(1);
+  if (!error) return { ok: true };
+  if (/schema must be one of|Invalid schema/i.test(error.message)) {
+    return { ok: false, motivo: 'el schema core no está expuesto: agregalo en Supabase > Settings > API > Exposed schemas' };
+  }
+  if (/does not exist|schema cache/i.test(error.message)) {
+    return { ok: false, motivo: 'falta la tabla: ejecutá supabase/migrations/002_pago_unico.sql' };
+  }
+  return { ok: false, motivo: error.message };
+}

@@ -151,3 +151,7 @@
   text-decoration-thickness: 1.5px;
   color: var(--texto-suave);
 }
+
+.punto[data-tipo='licencia'] { background: var(--serie-2); }
+.punto[data-tipo='link'] { background: var(--naranja); }
+.punto[data-tipo='webhook'] { background: var(--error); }

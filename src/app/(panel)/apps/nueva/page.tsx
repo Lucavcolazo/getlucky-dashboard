@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { FormApp } from '@/components/Formularios';
 import { Encabezado } from '@/components/ui';
+import { suscripcionesActivas } from '@/lib/config';
 
 export const metadata = { title: 'Nueva app' };
 
@@ -13,7 +14,7 @@ export default function NuevaAppPage() {
         </Link>
       </Encabezado>
       <section className="bloque" style={{ maxWidth: 820 }}>
-        <FormApp />
+        <FormApp suscripciones={suscripcionesActivas} />
       </section>
     </div>
   );

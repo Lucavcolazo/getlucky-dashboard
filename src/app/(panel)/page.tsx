@@ -4,44 +4,53 @@ import { BarrasHorizontales, Encabezado, Kpi } from '@/components/ui';
 import { colorDeApp } from '@/lib/colores';
 import { estadoConexiones, isDemo } from '@/lib/config';
 import { getDatos } from '@/lib/data';
-import { hace, mesCorto, numero, plata, porcentaje } from '@/lib/format';
-import { porApp, resumen, serieMensual, variacion } from '@/lib/metrics';
+import { hace, mesCorto, numero, plata } from '@/lib/format';
+import { inicioDeMes, resumenVentas, ventasPorApp, ventasPorMes, variacion } from '@/lib/metrics';
 import styles from './resumen.module.css';
 
 export const metadata = { title: 'Resumen' };
 
 export default async function ResumenPage() {
   const d = await getDatos();
-  const r = resumen(d);
-  const serie = serieMensual(d, 12);
-  const apps = porApp(d).filter((a) => a.app.estado !== 'borrador');
+  const r = resumenVentas(d);
+  const serie = ventasPorMes(d, 12);
+  const apps = ventasPorApp(d, inicioDeMes()).filter((a) => a.app.estado !== 'borrador');
+  const totalApps = ventasPorApp(d).filter((a) => a.app.estado !== 'borrador');
   const con = estadoConexiones();
   const conexiones = [
-    { nombre: 'Base de datos', ok: con.supabase, href: '/conexiones#supabase' },
+    { nombre: 'Base de datos', ok: con.supabase && !d.aviso, href: '/conexiones#supabase' },
     { nombre: 'Mercado Pago', ok: con.mercadopago, href: '/conexiones#mercadopago' },
     { nombre: 'Meta Ads', ok: con.meta, href: '/conexiones#meta' },
   ];
   const revisar = [
-    r.pagosRechazadosMes > 0 && { texto: `${r.pagosRechazadosMes} pagos rechazados este mes`, href: '/pagos?estado=rechazado' },
+    r.pagosSinLicencia.length > 0 && {
+      texto: `${r.pagosSinLicencia.length} ${r.pagosSinLicencia.length === 1 ? 'pago aprobado sin licencia' : 'pagos aprobados sin licencia'}`,
+      href: '/pagos?revisar=sin-licencia',
+    },
     r.pagosPendientes > 0 && { texto: `${r.pagosPendientes} pagos pendientes`, href: '/pagos?estado=pendiente' },
-    d.suscripciones.some((s) => s.estado === 'pausada') && {
-      texto: `${d.suscripciones.filter((s) => s.estado === 'pausada').length} suscripciones pausadas`,
-      href: '/clientes?estado=pausada',
+    d.eventos.some((e) => e.tipo === 'webhook_error') && {
+      texto: 'Errores del webhook de Mercado Pago',
+      href: '/conexiones#mercadopago',
     },
   ].filter(Boolean) as { texto: string; href: string }[];
 
   // Guía mientras el panel está vacío: desaparece cuando entra el primer pago.
-  const appConPlan = d.apps.find((a) => a.mp_plan_id);
+  const appConLink = d.apps.find((a) => a.mp_link_pago);
   const pasos = [
     { titulo: 'Creá tu primera app', texto: 'Nombre, precio y una línea de qué resuelve.', hecho: d.apps.length > 0, href: '/apps/nueva' },
     {
-      titulo: 'Creá su plan de cobro',
-      texto: 'Desde la app, un botón crea el plan en Mercado Pago y te da el link.',
-      hecho: Boolean(appConPlan),
-      href: d.apps[0] ? `/apps/${d.apps[0].id}` : '/apps',
+      titulo: 'Creá su link de pago',
+      texto: 'Desde la app, un botón crea el link de pago único en Mercado Pago.',
+      hecho: Boolean(appConLink),
+      href: appConLink ? `/apps/${appConLink.id}` : d.apps[0] ? `/apps/${d.apps[0].id}` : '/apps',
     },
-    { titulo: 'Mandá el link por MD', texto: 'Cuando alguien se suscribe, aparece solo en Clientes.', hecho: d.clientes.length > 0, href: '/clientes' },
-    { titulo: 'Recibí el primer pago', texto: 'Cada cobro mensual entra solo a Pagos.', hecho: d.pagos.some((p) => p.estado === 'aprobado'), href: '/pagos' },
+    {
+      titulo: 'Mandá el link por MD',
+      texto: 'Cuando alguien paga, le llega el acceso por mail y aparece en Compradores.',
+      hecho: d.licencias.length > 0,
+      href: '/compradores',
+    },
+    { titulo: 'Recibí la primera venta', texto: 'Cada pago entra solo a Pagos.', hecho: d.pagos.some((p) => p.estado === 'aprobado'), href: '/pagos' },
   ];
   const mostrarPasos = !isDemo && !pasos.every((p) => p.hecho);
 
@@ -52,13 +61,19 @@ export default async function ResumenPage() {
         titulo="Centro de mando."
         bajada={isDemo ? 'Estás viendo datos de ejemplo. Conectá Supabase en Conexiones para ver los tuyos.' : undefined}
       >
-        <Link href="/clientes/nuevo" className="btn btn--borde">
-          Nuevo cliente
+        <Link href="/compradores/dar" className="btn btn--borde">
+          Dar licencia
         </Link>
         <Link href="/apps/nueva" className="btn btn--negro">
           Nueva app
         </Link>
       </Encabezado>
+
+      {d.aviso && (
+        <p className="aviso aviso--error" role="alert">
+          {d.aviso}
+        </p>
+      )}
 
       {mostrarPasos && (
         <section className="bloque" aria-labelledby="t-pasos">
@@ -90,29 +105,32 @@ export default async function ResumenPage() {
       )}
 
       <section aria-label="Números del mes" className="grilla grilla--kpis">
-        <Kpi label="Recurrente por mes" valor={plata(r.mrr)} variacion={variacion(r.mrr, r.mrrAnterior)} destacado />
-        <Kpi label="Clientes activos" valor={numero(r.clientesActivos)} variacion={variacion(r.clientesActivos, r.clientesActivosAnterior)} />
-        <Kpi label="Cobrado este mes" valor={plata(r.ingresosMes)} variacion={variacion(r.ingresosMes, r.ingresosMesAnterior)} />
-        <Kpi label="Altas del mes" valor={numero(r.altasMes)} variacion={variacion(r.altasMes, r.altasMesAnterior)} />
+        <Kpi label="Ingresos del mes" valor={plata(r.ingresosMes)} variacion={variacion(r.ingresosMes, r.ingresosMesAnterior)} destacado />
+        <Kpi label="Ventas del mes" valor={numero(r.ventasMes)} variacion={variacion(r.ventasMes, r.ventasMesAnterior)} />
         <Kpi
-          label="Bajas del mes"
-          valor={numero(r.bajasMes)}
-          detalle={r.clientesActivos ? `${porcentaje(r.churn)} de cancelación · ${plata(r.arpu)} por cliente` : undefined}
+          label="Ticket promedio"
+          valor={r.ventasMes ? plata(r.ticketMes) : '—'}
+          variacion={r.ventasMes ? variacion(r.ticketMes, r.ticketMesAnterior) : undefined}
+        />
+        <Kpi
+          label="Licencias activas"
+          valor={numero(r.licenciasActivas)}
+          detalle={r.licenciasManuales ? `${r.licenciasManuales} dadas a mano` : 'en total'}
         />
       </section>
 
       <div className="grilla grilla--principal">
-        <section className="bloque" aria-labelledby="t-mrr">
+        <section className="bloque" aria-labelledby="t-ingresos">
           <div className="bloque__head">
-            <h2 id="t-mrr" className="bloque__titulo">
-              Ingreso mensual recurrente
+            <h2 id="t-ingresos" className="bloque__titulo">
+              Ingresos por mes
             </h2>
             <p className="bloque__sub">últimos 12 meses</p>
           </div>
           <GraficoLinea
-            titulo="Ingreso mensual recurrente"
-            puntos={serie.map((p) => ({ label: mesCorto(p.mes), valor: p.mrr }))}
-            vacio="Cuando tengas la primera suscripción activa, acá vas a ver cómo crece el ingreso mes a mes."
+            titulo="Ingresos por mes"
+            puntos={serie.map((p) => ({ label: mesCorto(p.mes), valor: p.ingresos }))}
+            vacio="Cuando entre la primera venta, acá vas a ver cuánto ingresa cada mes."
           />
         </section>
 
@@ -145,21 +163,21 @@ export default async function ResumenPage() {
         <section className="bloque" aria-labelledby="t-apps">
           <div className="bloque__head">
             <h2 id="t-apps" className="bloque__titulo">
-              Ingreso recurrente por app
+              Ventas por app
             </h2>
             <Link href="/apps" className="bloque__sub">
-              ver apps
+              este mes · ver apps
             </Link>
           </div>
           {apps.length ? (
             <BarrasHorizontales
-              formato={plata}
+              formato={numero}
               filas={apps
-                .sort((a, b) => b.mrr - a.mrr)
+                .sort((a, b) => b.ventas - a.ventas || b.ingresos - a.ingresos)
                 .map((a) => ({
                   label: a.app.nombre,
-                  valor: a.mrr,
-                  detalle: `${a.activos} activos`,
+                  valor: a.ventas,
+                  detalle: `${plata(a.ingresos)} · ${numero(totalApps.find((t) => t.app.id === a.app.id)?.ventas ?? 0)} en total`,
                   color: colorDeApp(a.app.id, d.apps),
                 }))}
             />

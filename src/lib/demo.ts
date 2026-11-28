@@ -1,6 +1,6 @@
 // Datos de ejemplo para el "modo demo" (sin Supabase configurado).
 // Se generan siempre iguales (semilla fija) y relativos a la fecha de hoy.
-import type { App, Cliente, Datos, Evento, Origen, Pago, Suscripcion } from './types';
+import type { App, Datos, Evento, Licencia, Pago } from './types';
 
 function rng(seed: number) {
   return () => {
@@ -19,134 +19,112 @@ const NOMBRES = [
   'Celeste Arias', 'Damián Vera', 'Natalia Paz', 'Esteban Figueroa', 'Josefina Bravo', 'Germán Villalba',
 ];
 
-const NEGOCIOS = [
-  'Peluquería', 'Barbería', 'Kiosco', 'Almacén', 'Verdulería', 'Estética', 'Consultorio', 'Taller mecánico',
-  'Pastelería', 'Gimnasio', 'Ferretería', 'Librería', 'Pet shop', 'Panadería', 'Óptica', 'Lavadero',
-];
-
-const ORIGENES: Origen[] = ['meta_ads', 'meta_ads', 'meta_ads', 'instagram', 'instagram', 'referido', 'organico', 'otro'];
-
 const iso = (d: Date) => d.toISOString();
-const dia = (d: Date) => d.toISOString().slice(0, 10);
 
+const sinTildes = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/** Ventas de pago único de ejemplo: unas 70 en 10 meses, creciendo hacia hoy. */
 export function datosDemo(): Datos {
   const r = rng(20261128);
   const hoy = new Date();
   const desde = new Date(hoy.getFullYear(), hoy.getMonth() - 9, 1);
+  const dias = Math.floor((hoy.getTime() - desde.getTime()) / 86400000);
 
   const apps: App[] = [
-    { slug: 'turnero', nombre: 'Turnero', descripcion: 'Turnos online con recordatorio automático.', precio_mensual: 9900, estado: 'disponible' },
-    { slug: 'stock', nombre: 'Stock', descripcion: 'Mercadería al día y aviso antes de que se acabe.', precio_mensual: 12900, estado: 'disponible' },
-    { slug: 'pedidos', nombre: 'Pedidos', descripcion: 'Todos los pedidos en un solo lugar.', precio_mensual: 11900, estado: 'disponible' },
-    { slug: 'caja', nombre: 'Caja', descripcion: 'Cuánto vendiste y cuánto ganaste, al día.', precio_mensual: 8900, estado: 'proximamente' },
+    { slug: 'presupuestos', nombre: 'Presupuestos', descripcion: 'Presupuestos prolijos en un minuto, listos para mandar.', precio: 14900, estado: 'disponible' },
+    { slug: 'costeo', nombre: 'Costeo', descripcion: 'Cuánto te cuesta cada producto y a cuánto venderlo.', precio: 19900, estado: 'disponible' },
+    { slug: 'agenda', nombre: 'Agenda', descripcion: 'Tus trabajos de la semana, ordenados.', precio: 12900, estado: 'disponible' },
+    { slug: 'caja', nombre: 'Caja', descripcion: 'Cuánto vendiste y cuánto ganaste, al día.', precio: 9900, estado: 'proximamente' },
   ].map((a, i) => ({
     ...a,
     id: `app-${i + 1}`,
+    tipo: 'unico',
+    precio_mensual: 0,
     moneda: 'ARS',
     url: null,
+    mp_preference_id: a.estado === 'disponible' ? `pref-${i + 1}` : null,
+    mp_link_pago: a.estado === 'disponible' ? `https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=demo-${i + 1}` : null,
     mp_plan_id: null,
     created_at: iso(new Date(desde.getTime() + i * 20 * 86400000)),
   })) as App[];
 
   const disponibles = apps.filter((a) => a.estado === 'disponible');
-  const clientes: Cliente[] = [];
-  const suscripciones: Suscripcion[] = [];
   const pagos: Pago[] = [];
+  const licencias: Licencia[] = [];
   const eventos: Evento[] = [];
 
-  const dias = Math.floor((hoy.getTime() - desde.getTime()) / 86400000);
-
   NOMBRES.forEach((nombre, i) => {
-    // más altas en los últimos meses (crecimiento)
-    const t = Math.pow(r(), 0.6);
-    const alta = new Date(desde.getTime() + Math.floor(t * dias) * 86400000);
-    const origen = ORIGENES[Math.floor(r() * ORIGENES.length)];
-    const negocio = NEGOCIOS[Math.floor(r() * NEGOCIOS.length)];
-    const id = `cli-${i + 1}`;
-    const usuario = nombre.split(' ')[0].toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-
-    clientes.push({
-      id,
-      nombre,
-      negocio: `${negocio} ${nombre.split(' ')[1]}`,
-      email: `${usuario}${i}@ejemplo.com`,
-      telefono: null,
-      instagram: `@${usuario}.${negocio.toLowerCase().replace(/[^a-z]/g, '')}`,
-      origen,
-      notas: null,
-      created_at: iso(alta),
-    });
-    eventos.push({ id: `ev-c-${i}`, tipo: 'cliente_nuevo', fuente: 'manual', descripcion: `${nombre} se sumó como cliente`, created_at: iso(alta) });
-
-    // 1 o 2 apps por cliente
-    const cuantas = r() < 0.25 ? 2 : 1;
-    const elegidas = [...disponibles].sort(() => r() - 0.5).slice(0, cuantas);
+    const email = `${sinTildes(nombre.split(' ')[0])}.${sinTildes(nombre.split(' ')[1])}@ejemplo.com`;
+    const userId = `usr-${i + 1}`;
+    // 1 o 2 apps por comprador
+    const elegidas = [...disponibles].sort(() => r() - 0.5).slice(0, r() < 0.3 ? 2 : 1);
     elegidas.forEach((app, j) => {
-      const inicio = new Date(alta.getTime() + j * 15 * 86400000);
-      if (inicio > hoy) return;
-      const vida = (hoy.getTime() - inicio.getTime()) / 86400000;
-      const cancela = vida > 45 && r() < 0.18;
-      const fin = cancela ? new Date(inicio.getTime() + (45 + Math.floor(r() * (vida - 45))) * 86400000) : null;
-      const estado = cancela ? 'cancelada' : r() < 0.06 ? 'pausada' : 'activa';
-      const subId = `sub-${i}-${j}`;
-      suscripciones.push({
-        id: subId,
-        cliente_id: id,
-        app_id: app.id,
-        estado,
-        precio_mensual: app.precio_mensual,
-        inicio: dia(inicio),
-        fin: fin ? dia(fin) : null,
-        mp_preapproval_id: null,
-        created_at: iso(inicio),
-      });
-      eventos.push({ id: `ev-s-${subId}`, tipo: 'suscripcion_alta', fuente: 'mercadopago', descripcion: `${nombre} se suscribió a ${app.nombre}`, created_at: iso(inicio) });
-      if (fin) {
-        eventos.push({ id: `ev-b-${subId}`, tipo: 'suscripcion_baja', fuente: 'mercadopago', descripcion: `${nombre} canceló ${app.nombre}`, created_at: iso(fin) });
-      }
+      // más ventas en los últimos meses (crecimiento)
+      const cuando = new Date(desde.getTime() + Math.floor(Math.pow(r(), 0.55) * dias) * 86400000 + Math.floor(r() * 86400000));
+      if (cuando > hoy) return;
+      const manual = r() < 0.08; // piloto o regalo: licencia sin pago
+      const reembolsada = !manual && r() < 0.05;
+      const pagoId = manual ? null : String(1300000000 + i * 10 + j);
 
-      // un pago por mes mientras estuvo activa
-      const hasta = fin ?? hoy;
-      for (let k = 0, f = new Date(inicio); f <= hasta; k++, f = new Date(inicio.getFullYear(), inicio.getMonth() + k, inicio.getDate())) {
-        if (estado === 'pausada' && hoy.getTime() - f.getTime() < 35 * 86400000) break;
-        const rechazado = r() < 0.04;
+      if (pagoId) {
         pagos.push({
-          id: `pago-${subId}-${k}`,
-          suscripcion_id: subId,
-          cliente_id: id,
+          id: `pago-${i}-${j}`,
+          suscripcion_id: null,
+          cliente_id: null,
           app_id: app.id,
-          monto: app.precio_mensual,
+          monto: app.precio,
           moneda: 'ARS',
-          estado: rechazado ? 'rechazado' : 'aprobado',
-          metodo: r() < 0.85 ? 'mercadopago' : 'transferencia',
-          mp_payment_id: null,
-          pagado_at: iso(f),
-          created_at: iso(f),
+          estado: reembolsada ? 'reembolsado' : 'aprobado',
+          metodo: 'mercadopago',
+          email,
+          mp_payment_id: pagoId,
+          pagado_at: iso(cuando),
+          created_at: iso(cuando),
         });
       }
+      licencias.push({
+        id: `lic-${i}-${j}`,
+        user_id: userId,
+        email,
+        app: app.slug,
+        comprada_el: iso(cuando),
+        pago_id: pagoId,
+        estado: reembolsada ? 'reembolsada' : 'activa',
+      });
+      eventos.push({
+        id: `ev-l-${i}-${j}`,
+        tipo: manual ? 'licencia_manual' : 'pago_aprobado',
+        fuente: manual ? 'manual' : 'mercadopago',
+        descripcion: manual ? `Licencia de ${app.nombre} para ${email} (dada a mano)` : `${email} compró ${app.nombre}`,
+        created_at: iso(cuando),
+      });
     });
   });
 
-  // eventos de pagos recientes (para la actividad)
-  pagos
-    .filter((p) => hoy.getTime() - new Date(p.pagado_at).getTime() < 20 * 86400000)
-    .forEach((p) => {
-      const c = clientes.find((x) => x.id === p.cliente_id)!;
-      const a = apps.find((x) => x.id === p.app_id)!;
-      eventos.push({
-        id: `ev-p-${p.id}`,
-        tipo: p.estado === 'aprobado' ? 'pago_aprobado' : 'pago_rechazado',
-        fuente: p.metodo === 'mercadopago' ? 'mercadopago' : 'manual',
-        descripcion: `${p.estado === 'aprobado' ? 'Pago aprobado' : 'Pago rechazado'} de ${c.nombre} por ${a.nombre}`,
-        created_at: p.pagado_at,
-      });
+  // un par de pagos pendientes y uno rechazado, para ver los estados
+  disponibles.slice(0, 3).forEach((app, k) => {
+    const cuando = new Date(hoy.getTime() - (k + 1) * 3 * 86400000);
+    pagos.push({
+      id: `pago-x-${k}`,
+      suscripcion_id: null,
+      cliente_id: null,
+      app_id: app.id,
+      monto: app.precio,
+      moneda: 'ARS',
+      estado: k === 2 ? 'rechazado' : 'pendiente',
+      metodo: 'mercadopago',
+      email: `comprador${k}@ejemplo.com`,
+      mp_payment_id: String(1400000000 + k),
+      pagado_at: iso(cuando),
+      created_at: iso(cuando),
     });
+  });
 
   eventos.sort((a, b) => b.created_at.localeCompare(a.created_at));
   pagos.sort((a, b) => b.pagado_at.localeCompare(a.pagado_at));
-  clientes.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  licencias.sort((a, b) => b.comprada_el.localeCompare(a.comprada_el));
 
-  return { apps, clientes, suscripciones, pagos, eventos };
+  return { apps, clientes: [], suscripciones: [], pagos, licencias, eventos };
 }
 
 /** Métricas de Meta Ads de ejemplo (últimos 30 días). */

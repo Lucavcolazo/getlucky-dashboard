@@ -3,11 +3,14 @@
 import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import {
+  crearLinkPago,
   crearPlanMercadoPago,
   crearSuscripcion,
+  darLicenciaManual,
   guardarApp,
   guardarCliente,
   registrarPago,
+  revocarLicencia,
   type Resultado,
 } from '@/lib/actions';
 import type { App, Cliente } from '@/lib/types';
@@ -22,6 +25,24 @@ function Enviar({ children }: { children: React.ReactNode }) {
   );
 }
 
+function EnviarBorde({ children }: { children: React.ReactNode }) {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" className="btn btn--borde btn--chico" disabled={pending}>
+      {pending ? 'Creando…' : children}
+    </button>
+  );
+}
+
+function EnviarPeligro({ children }: { children: React.ReactNode }) {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" className="btn btn--peligro btn--chico" disabled={pending}>
+      {pending ? 'Revocando…' : children}
+    </button>
+  );
+}
+
 function Mensaje({ r }: { r: Resultado }) {
   if (r.error) return <p className="aviso aviso--error" role="alert">{r.error}</p>;
   if (r.ok) return <p className="aviso aviso--ok" role="status">{r.ok}</p>;
@@ -30,7 +51,7 @@ function Mensaje({ r }: { r: Resultado }) {
 
 // ---------------------------------------------------------------------------
 
-export function FormApp({ app }: { app?: App }) {
+export function FormApp({ app, suscripciones = false }: { app?: App; suscripciones?: boolean }) {
   const [r, accion] = useActionState(guardarApp, {});
   return (
     <form action={accion} className="form">
@@ -51,8 +72,8 @@ export function FormApp({ app }: { app?: App }) {
           </select>
         </div>
         <div className="campo">
-          <label htmlFor="precio_mensual">precio por mes (ARS)</label>
-          <input id="precio_mensual" name="precio_mensual" inputMode="decimal" defaultValue={app?.precio_mensual ?? ''} required />
+          <label htmlFor="precio">precio, pago único (ARS)</label>
+          <input id="precio" name="precio" inputMode="decimal" defaultValue={app?.precio ?? ''} required />
         </div>
       </div>
       <div className="campo">
@@ -61,18 +82,129 @@ export function FormApp({ app }: { app?: App }) {
       </div>
       <div className="form__fila">
         <div className="campo">
-          <label htmlFor="url">link de la app</label>
-          <input id="url" name="url" type="url" placeholder="https://" defaultValue={app?.url ?? ''} />
+          <label htmlFor="slug">identificador</label>
+          <input id="slug" name="slug" placeholder="presupuestos" defaultValue={app?.slug ?? ''} pattern="[a-z0-9-]+" />
+          <p className="campo__ayuda">Es el nombre de la licencia que chequea la app. Sin espacios ni tildes. Vacío: sale del nombre.</p>
         </div>
         <div className="campo">
-          <label htmlFor="mp_plan_id">plan de Mercado Pago</label>
-          <input id="mp_plan_id" name="mp_plan_id" defaultValue={app?.mp_plan_id ?? ''} />
-          <p className="campo__ayuda">El id del plan de suscripción. Con esto los pagos se asignan solos a esta app.</p>
+          <label htmlFor="url">link de la app</label>
+          <input id="url" name="url" type="url" placeholder="https://" defaultValue={app?.url ?? ''} />
+          <p className="campo__ayuda">Ahí vuelve el comprador después de pagar, y ahí lo lleva el mail de invitación.</p>
         </div>
       </div>
+      {suscripciones && (
+        <div className="form__fila">
+          <div className="campo">
+            <label htmlFor="precio_mensual">precio por mes (suscripción)</label>
+            <input id="precio_mensual" name="precio_mensual" inputMode="decimal" defaultValue={app?.precio_mensual ?? ''} />
+          </div>
+          <div className="campo">
+            <label htmlFor="mp_plan_id">plan de Mercado Pago</label>
+            <input id="mp_plan_id" name="mp_plan_id" defaultValue={app?.mp_plan_id ?? ''} />
+            <p className="campo__ayuda">El id del plan de suscripción. Con esto los cobros se asignan solos a esta app.</p>
+          </div>
+        </div>
+      )}
       <Mensaje r={r} />
       <div>
         <Enviar>{app ? 'Guardar cambios' : 'Crear app'}</Enviar>
+      </div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+export function FormLinkPago({ appId, nuevo = false }: { appId: string; nuevo?: boolean }) {
+  const [r, accion] = useActionState(crearLinkPago, {});
+  return (
+    <form action={accion} className="form">
+      <input type="hidden" name="id" value={appId} />
+      <Mensaje r={r} />
+      <div>
+        {nuevo ? <EnviarBorde>Crear link nuevo</EnviarBorde> : <Enviar>Crear link de pago</Enviar>}
+      </div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+export function FormDarLicencia({ apps, email, appId }: { apps: App[]; email?: string; appId?: string }) {
+  const [r, accion] = useActionState(darLicenciaManual, {});
+  const elegibles = apps.filter((a) => a.estado !== 'borrador');
+  if (!elegibles.length) return <p className="bloque__sub">Primero creá una app (que no esté en borrador).</p>;
+
+  return (
+    <form action={accion} className="form">
+      <div className="form__fila">
+        <div className="campo">
+          <label htmlFor="dl-email">mail del comprador</label>
+          <input id="dl-email" name="email" type="email" autoComplete="off" defaultValue={email} required />
+        </div>
+        <div className="campo">
+          <label htmlFor="dl-app">app</label>
+          <select id="dl-app" name="app_id" defaultValue={appId ?? elegibles[0].id}>
+            {elegibles.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="form__fila">
+        <div className="campo">
+          <label htmlFor="dl-monto">cobrado por fuera (opcional)</label>
+          <input id="dl-monto" name="monto" inputMode="decimal" placeholder="0" />
+          <p className="campo__ayuda">Si te pagó por transferencia, poné el monto y entra en Pagos. Para pilotos o regalos, dejalo vacío.</p>
+        </div>
+        <div className="campo">
+          <label htmlFor="dl-metodo">método</label>
+          <select id="dl-metodo" name="metodo" defaultValue="transferencia">
+            <option value="transferencia">{METODOS_PAGO.transferencia}</option>
+            <option value="efectivo">{METODOS_PAGO.efectivo}</option>
+            <option value="otro">{METODOS_PAGO.otro}</option>
+          </select>
+        </div>
+      </div>
+      <p className="campo__ayuda">Si el mail no tiene usuario, le llega una invitación para entrar.</p>
+      <Mensaje r={r} />
+      <div>
+        <Enviar>Dar licencia</Enviar>
+      </div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+/** Revocar con confirmación: primero pregunta, después revoca. */
+export function BotonRevocar({ licenciaId, email, app }: { licenciaId: string; email: string; app: string }) {
+  const [r, accion] = useActionState(revocarLicencia, {});
+  const [confirmar, setConfirmar] = useState(false);
+
+  if (r.ok) return <p className="aviso aviso--ok" role="status">{r.ok}</p>;
+  if (!confirmar) {
+    return (
+      <button type="button" className="btn btn--borde btn--chico" onClick={() => setConfirmar(true)}>
+        Revocar licencia
+      </button>
+    );
+  }
+  return (
+    <form action={accion} className="confirmar" role="group" aria-label={`Confirmar revocar ${app}`}>
+      <input type="hidden" name="id" value={licenciaId} />
+      <input type="hidden" name="email" value={email} />
+      <p className="confirmar__texto">
+        {email} pierde el acceso a {app}. La plata no se devuelve sola: si corresponde, hacelo desde Mercado Pago.
+      </p>
+      <Mensaje r={r} />
+      <div className="confirmar__botones">
+        <EnviarPeligro>Sí, revocar</EnviarPeligro>
+        <button type="button" className="btn btn--borde btn--chico" onClick={() => setConfirmar(false)}>
+          Cancelar
+        </button>
       </div>
     </form>
   );

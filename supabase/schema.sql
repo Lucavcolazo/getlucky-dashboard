@@ -2,6 +2,7 @@
 -- Pegá este archivo completo en Supabase > SQL Editor y ejecutalo una vez.
 -- Después agregá tu mail a la tabla admins (última línea) y creá tu usuario en
 -- Authentication > Users > Add user (con el mismo mail y una contraseña).
+-- Después ejecutá los archivos de supabase/migrations/ en orden (002: pago único y licencias).
 
 -- ---------------------------------------------------------------------------
 -- Tablas

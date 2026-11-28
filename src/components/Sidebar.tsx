@@ -9,13 +9,15 @@ import styles from './Sidebar.module.css';
 const items = [
   { href: '/', label: 'Resumen', icono: 'M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z' },
   { href: '/apps', label: 'Apps', icono: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7' },
-  { href: '/clientes', label: 'Clientes', icono: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.3 3.3-5.5 6.5-5.5s5.9 2.2 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.6.8 2.7 2.7 3 5.2' },
+  { href: '/compradores', label: 'Compradores', icono: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.3 3.3-5.5 6.5-5.5s5.9 2.2 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.6.8 2.7 2.7 3 5.2' },
+  // solo con SUSCRIPCIONES_ACTIVAS=true
+  { href: '/clientes', label: 'Clientes', suscripciones: true, icono: 'M4 5h16v14H4zM8 9h8M8 13h5' },
   { href: '/pagos', label: 'Pagos', icono: 'M3 6.5h18v11H3zM3 10h18M7 14.5h4' },
   { href: '/estadisticas', label: 'Estadísticas', icono: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
   { href: '/conexiones', label: 'Conexiones', icono: 'M9 15l6-6M10.5 6.5l1.8-1.8a4 4 0 0 1 5.7 5.7l-1.8 1.8M13.5 17.5l-1.8 1.8a4 4 0 0 1-5.7-5.7l1.8-1.8' },
 ];
 
-export function Sidebar({ demo, salir }: { demo: boolean; salir: () => Promise<void> }) {
+export function Sidebar({ demo, suscripciones, salir }: { demo: boolean; suscripciones: boolean; salir: () => Promise<void> }) {
   const pathname = usePathname();
   const [abierto, setAbierto] = useState(false);
 
@@ -55,7 +57,7 @@ export function Sidebar({ demo, salir }: { demo: boolean; salir: () => Promise<v
 
         <nav aria-label="Panel">
           <ul className={styles.lista}>
-            {items.map((it) => (
+            {items.filter((it) => suscripciones || !it.suscripciones).map((it) => (
               <li key={it.href}>
                 <Link href={it.href} className={styles.link} aria-current={activo(it.href) ? 'page' : undefined}>
                   <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
