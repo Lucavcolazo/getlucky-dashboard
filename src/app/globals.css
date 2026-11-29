@@ -10,9 +10,13 @@
   --apagado-claro: #6b6458;
   --apagado-oscuro: #a39c8f;
   --texto-sobre-negro: #d8cfbe;
-  --linea-clara: #d4c8b0;
+  --linea-clara: #e2d8c4;
+  --linea-media: #d4c8b0;
   --linea-oscura: #3a352d;
   --blanco-hueso: #fbf8f0;
+  /* segunda capa neutra: la barra lateral */
+  --crema-panel: #f1e9d8;
+  --hover-suave: rgba(20, 18, 16, 0.05);
 
   /* estados (siempre con texto, nunca solo color) */
   --ok: #2f7a3e;
@@ -34,9 +38,9 @@
   --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
 
-  --r-block: 20px;
-  --r-btn: 12px;
-  --r-chip: 8px;
+  --r-block: 14px;
+  --r-btn: 10px;
+  --r-chip: 6px;
   --sidebar: 248px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -79,12 +83,12 @@ textarea {
 }
 
 ::selection {
-  background: var(--naranja);
+  background: #fcd2bd;
   color: var(--negro);
 }
 
 :focus-visible {
-  outline: 3px solid var(--naranja-texto);
+  outline: 2px solid var(--naranja-texto);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -111,11 +115,11 @@ textarea {
 .pagina {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 1.25rem;
   width: 100%;
-  max-width: 1320px;
+  max-width: 1240px;
   margin-inline: auto;
-  padding: clamp(1.25rem, 3vw, 2.5rem);
+  padding: clamp(1.25rem, 3vw, 2.75rem) clamp(1.25rem, 3vw, 2.5rem) 4rem;
 }
 
 .pagina__head {
@@ -134,24 +138,23 @@ textarea {
 }
 
 .titulo {
-  margin-top: 0.35rem;
-  font-size: clamp(2rem, 3.6vw, 2.75rem);
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.045em;
+  font-size: 1.875rem;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
   /* un mail largo (ficha de comprador) corta en vez de salirse de la pantalla */
   overflow-wrap: anywhere;
 }
 
 .titulo--chico {
-  font-size: clamp(1.5rem, 3vw, 2.25rem);
-  line-height: 1.1;
+  font-size: 1.5rem;
 }
 
 .bajada {
-  margin-top: 0.5rem;
-  max-width: 60ch;
-  color: var(--texto-suave);
+  margin-top: 0.4rem;
+  max-width: 62ch;
+  color: var(--apagado-claro);
 }
 
 /* ---------- bloques ---------- */
@@ -160,7 +163,7 @@ textarea {
   background: var(--blanco-hueso);
   border: 1px solid var(--linea-clara);
   border-radius: var(--r-block);
-  padding: clamp(1rem, 2vw, 1.5rem);
+  padding: clamp(1rem, 2vw, 1.375rem);
   min-width: 0;
 }
 
@@ -175,18 +178,26 @@ textarea {
   align-items: baseline;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0.875rem;
 }
 
 .bloque__titulo {
-  font-size: 1.125rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
 }
 
 .bloque__sub {
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   color: var(--apagado-claro);
+}
+
+a.bloque__sub {
+  text-decoration: none;
+}
+
+a.bloque__sub:hover {
+  color: var(--negro);
 }
 
 .grilla {
@@ -231,63 +242,58 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 0.5em;
-  min-height: 2.75rem;
-  padding: 0.6rem 1.1rem;
-  border: 2px solid transparent;
+  min-height: 2.5rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
   border-radius: var(--r-btn);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.9375rem;
   line-height: 1.1;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: transform 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+  transition: opacity 150ms ease-out;
 }
 
+/* hover: el botón se atenúa un poco, nada más */
 .btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 4px 4px 0 var(--btn-sombra, var(--negro));
+  opacity: 0.82;
 }
 
 .btn:active {
-  transform: none;
-  box-shadow: none;
+  opacity: 0.7;
 }
 
 .btn--negro {
-  --btn-sombra: var(--naranja);
   background: var(--negro);
   color: var(--crema);
 }
 
 .btn--borde {
-  border-color: var(--negro);
-  background: transparent;
+  border-color: var(--linea-media);
+  background: var(--blanco-hueso);
 }
 
 .btn--naranja {
-  --btn-sombra: #050403;
   background: var(--naranja);
   color: var(--negro);
 }
 
 .btn--peligro {
-  --btn-sombra: var(--negro);
   background: var(--error);
   color: #fff;
 }
 
 .btn--chico {
-  min-height: 2.25rem;
-  padding: 0.35rem 0.8rem;
+  min-height: 2.125rem;
+  padding: 0.3rem 0.75rem;
   font-size: 0.875rem;
 }
 
-.btn[disabled] {
-  opacity: 0.5;
+.btn[disabled],
+.btn[disabled]:hover {
+  opacity: 0.45;
   cursor: not-allowed;
-  transform: none;
-  box-shadow: none;
 }
 
 /* ---------- chips de estado ---------- */
@@ -299,9 +305,9 @@ textarea {
   padding: 0.2rem 0.55rem;
   border-radius: var(--r-chip);
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 500;
-  line-height: 1.3;
+  line-height: 1.35;
   white-space: nowrap;
   background: var(--neutro-fondo);
   color: var(--texto-suave);
@@ -337,7 +343,6 @@ textarea {
 .tabla th {
   padding: 0 0.75rem 0.6rem 0;
   border-bottom: 1px solid var(--linea-clara);
-  font-family: var(--font-mono);
   font-size: 0.8125rem;
   font-weight: 500;
   text-align: left;
@@ -346,7 +351,7 @@ textarea {
 }
 
 .tabla td {
-  padding: 0.75rem 0.75rem 0.75rem 0;
+  padding: 0.7rem 0.75rem 0.7rem 0;
   border-bottom: 1px solid var(--linea-clara);
   vertical-align: middle;
 }
@@ -366,9 +371,17 @@ textarea {
   text-decoration: none;
 }
 
+.tabla tbody tr {
+  transition: background-color 120ms ease-out;
+}
+
+.tabla tbody tr:hover {
+  background: var(--hover-suave);
+}
+
 .tabla a:hover {
-  color: var(--naranja-texto);
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .tabla__sub {
@@ -396,7 +409,6 @@ textarea {
 }
 
 .campo label {
-  font-family: var(--font-mono);
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--texto-suave);
@@ -406,12 +418,13 @@ textarea {
 .campo select,
 .campo textarea {
   width: 100%;
-  min-height: 2.75rem;
-  padding: 0.55rem 0.75rem;
-  border: 1.5px solid var(--linea-clara);
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--linea-media);
   border-radius: var(--r-btn);
   background: var(--crema);
   cursor: text;
+  transition: border-color 150ms ease-out;
 }
 
 .campo select {
@@ -512,7 +525,4 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 
-  .btn:hover {
-    transform: none;
-  }
 }

@@ -7,7 +7,7 @@ import { Wordmark } from './Wordmark';
 import styles from './Sidebar.module.css';
 
 const items = [
-  { href: '/', label: 'Resumen', icono: 'M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z' },
+  { href: '/', label: 'Inicio', icono: 'M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z' },
   { href: '/apps', label: 'Apps', icono: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7' },
   { href: '/compradores', label: 'Compradores', icono: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.3 3.3-5.5 6.5-5.5s5.9 2.2 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.6.8 2.7 2.7 3 5.2' },
   // solo con SUSCRIPCIONES_ACTIVAS=true
@@ -17,7 +17,17 @@ const items = [
   { href: '/conexiones', label: 'Conexiones', icono: 'M9 15l6-6M10.5 6.5l1.8-1.8a4 4 0 0 1 5.7 5.7l-1.8 1.8M13.5 17.5l-1.8 1.8a4 4 0 0 1-5.7-5.7l1.8-1.8' },
 ];
 
-export function Sidebar({ demo, suscripciones, salir }: { demo: boolean; suscripciones: boolean; salir: () => Promise<void> }) {
+export function Sidebar({
+  demo,
+  suscripciones,
+  salir,
+  usuario,
+}: {
+  demo: boolean;
+  suscripciones: boolean;
+  salir: () => Promise<void>;
+  usuario?: string | null;
+}) {
   const pathname = usePathname();
   const [abierto, setAbierto] = useState(false);
 
@@ -33,8 +43,8 @@ export function Sidebar({ demo, suscripciones, salir }: { demo: boolean; suscrip
 
   return (
     <>
-      <header className={`${styles.barraMovil} sobre-negro`}>
-        <Link href="/" aria-label="Ir al resumen" className={styles.logo}>
+      <header className={styles.barraMovil}>
+        <Link href="/" aria-label="Ir al inicio" className={styles.logo}>
           <Wordmark size={20} />
         </Link>
         <button
@@ -49,11 +59,10 @@ export function Sidebar({ demo, suscripciones, salir }: { demo: boolean; suscrip
         </button>
       </header>
 
-      <aside id="menu-panel" className={`${styles.sidebar} sobre-negro`} data-abierto={abierto}>
-        <Link href="/" aria-label="Ir al resumen" className={`${styles.logo} ${styles.logoDesk}`}>
-          <Wordmark size={24} />
+      <aside id="menu-panel" className={styles.sidebar} data-abierto={abierto}>
+        <Link href="/" aria-label="Ir al inicio" className={`${styles.logo} ${styles.logoDesk}`}>
+          <Wordmark size={22} />
         </Link>
-        <p className={styles.sub}>// centro de mando</p>
 
         <nav aria-label="Panel">
           <ul className={styles.lista}>
@@ -77,6 +86,7 @@ export function Sidebar({ demo, suscripciones, salir }: { demo: boolean; suscrip
             </p>
           ) : (
             <form action={salir}>
+              {usuario && <p className={styles.quien}>{usuario}</p>}
               <button type="submit" className={styles.link}>
                 <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M14 4h4.5a1.5 1.5 0 0 1 1.5 1.5v13a1.5 1.5 0 0 1-1.5 1.5H14M10 16l4-4-4-4M14 12H4" />

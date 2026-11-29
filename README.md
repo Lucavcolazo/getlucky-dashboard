@@ -31,7 +31,7 @@ Las claves de producción se cargan una vez como secretos del Worker (no van en 
 
 ```bash
 npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
-npx wrangler secret put ADMIN_EMAIL
+npx wrangler secret put ADMIN_EMAIL              # uno o varios, separados por coma
 npx wrangler secret put MERCADOPAGO_ACCESS_TOKEN
 npx wrangler secret put MERCADOPAGO_WEBHOOK_SECRET
 npx wrangler secret put SMTP_USER

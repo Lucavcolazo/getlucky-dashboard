@@ -11,10 +11,7 @@ export default function LoginPage() {
   return (
     <main className={styles.login}>
       <div className={styles.caja}>
-        <Wordmark size={32} />
-        <p className="etiqueta" style={{ marginTop: '0.5rem' }}>
-          // centro de mando
-        </p>
+        <Wordmark size={26} />
         <h1 className={styles.titulo}>Entrar.</h1>
         <FormLogin />
       </div>

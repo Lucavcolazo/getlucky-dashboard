@@ -2,10 +2,17 @@ import 'server-only';
 import { isDemo } from './config';
 import { supabaseServer } from './supabase/server';
 
-/** El único mail que puede entrar al panel (variable ADMIN_EMAIL). */
-export const mailAdmin = () => (process.env.ADMIN_EMAIL ?? '').trim().toLowerCase();
+/** Los mails que pueden entrar al panel: ADMIN_EMAIL, separados por coma (vos y tu socio). */
+export const mailsAdmin = () =>
+  (process.env.ADMIN_EMAIL ?? '')
+    .split(',')
+    .map((m) => m.trim().toLowerCase())
+    .filter(Boolean);
 
-export const esMailAdmin = (email?: string | null) => Boolean(mailAdmin()) && (email ?? '').trim().toLowerCase() === mailAdmin();
+/** ¿Hay al menos un mail de admin configurado? */
+export const mailAdmin = () => mailsAdmin()[0] ?? '';
+
+export const esMailAdmin = (email?: string | null) => mailsAdmin().includes((email ?? '').trim().toLowerCase());
 
 /**
  * Para las acciones del servidor: devuelve un error si quien llama no es el admin.

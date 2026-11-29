@@ -126,7 +126,7 @@ export default async function ConexionesPage() {
             y los usuarios de los compradores.
           </Paso>
           <Paso hecho={c.adminEmail}>
-            Poné tu mail en <code>ADMIN_EMAIL</code>. Es el único que puede entrar a este panel.
+            Poné los mails de quienes entran a este panel en <code>ADMIN_EMAIL</code>, separados por coma, y sumalos a la tabla <code>admins</code>.
           </Paso>
         </ol>
         <div>

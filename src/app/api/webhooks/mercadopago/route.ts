@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
 
     console.error('[webhook mercadopago]', e);
     const detalle = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String(e.message) : 'error desconocido';
-    // queda en la actividad del panel para verlo sin entrar a Netlify
+    // queda en la actividad del panel para verlo sin entrar a los logs de Cloudflare
     await sb
       ?.from('eventos')
       .insert({ tipo: 'webhook_error', fuente: 'mercadopago', descripcion: `Error del webhook (${tipo} ${dataId}): ${detalle}` })

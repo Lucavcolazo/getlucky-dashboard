@@ -4,7 +4,7 @@ export const config = {
   supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '',
   appUrl: process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
   // a dónde vuelve el comprador después de pagar, si la app no tiene link propio
-  landingUrl: process.env.NEXT_PUBLIC_LANDING_URL ?? 'https://getlucky-landing.netlify.app',
+  landingUrl: process.env.NEXT_PUBLIC_LANDING_URL ?? 'https://getlucky-landing.pages.dev',
 };
 
 export const hasSupabase = Boolean(config.supabaseUrl && config.supabaseAnonKey);

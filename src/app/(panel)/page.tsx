@@ -1,74 +1,105 @@
 import Link from 'next/link';
-import { GraficoLinea } from '@/components/Graficos';
-import { BarrasHorizontales, Encabezado, Kpi } from '@/components/ui';
+import { ChipApp } from '@/components/ui';
 import { colorDeApp } from '@/lib/colores';
 import { estadoConexiones, isDemo } from '@/lib/config';
 import { getDatos } from '@/lib/data';
-import { hace, mesCorto, numero, plata } from '@/lib/format';
+import { hace, numero, plata, porcentaje } from '@/lib/format';
+import { inicioDeMes, resumenVentas, variacion, ventasPorApp } from '@/lib/metrics';
+import { supabaseServer } from '@/lib/supabase/server';
 import { precioVenta } from '@/lib/types';
-import { inicioDeMes, resumenVentas, ventasPorApp, ventasPorMes, variacion } from '@/lib/metrics';
-import styles from './resumen.module.css';
+import styles from './inicio.module.css';
 
-export const metadata = { title: 'Resumen' };
+export const metadata = { title: 'Inicio' };
 
-export default async function ResumenPage() {
-  const d = await getDatos();
+const ZONA = 'America/Argentina/Buenos_Aires';
+
+function saludo(ahora = new Date()) {
+  const hora = Number(new Intl.DateTimeFormat('es-AR', { hour: 'numeric', hourCycle: 'h23', timeZone: ZONA }).format(ahora));
+  return hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buen día' : hora < 20 ? 'Buenas tardes' : 'Buenas noches';
+}
+
+/** Nombre para el saludo: el que tenga cargado el usuario en Supabase (user_metadata.nombre). */
+async function nombreDelUsuario() {
+  if (isDemo) return null;
+  const {
+    data: { user },
+  } = await (await supabaseServer()).auth.getUser();
+  const nombre = user?.user_metadata?.nombre;
+  return typeof nombre === 'string' && nombre.trim() ? nombre.trim() : null;
+}
+
+/** "+12%" o "−4%" contra el mes anterior, con su tono. */
+function Delta({ v }: { v: number | null }) {
+  if (v === null) return null;
+  if (Math.abs(v) < 0.0005) return <span className={styles.delta}>igual que el mes pasado</span>;
+  return (
+    <span className={styles.delta} data-tono={v > 0 ? 'bueno' : 'malo'}>
+      {v > 0 ? '+' : '−'}
+      {porcentaje(Math.abs(v))} vs mes pasado
+    </span>
+  );
+}
+
+export default async function Inicio() {
+  const [d, nombre] = await Promise.all([getDatos(), nombreDelUsuario()]);
   const r = resumenVentas(d);
-  const serie = ventasPorMes(d, 12);
-  const apps = ventasPorApp(d, inicioDeMes()).filter((a) => a.app.activa || a.ventas > 0);
-  const totalApps = ventasPorApp(d);
+  const delMes = ventasPorApp(d, inicioDeMes());
+  const totales = ventasPorApp(d);
   const con = estadoConexiones();
-  const conexiones = [
-    { nombre: 'Base de datos', ok: con.supabase && !d.aviso, href: '/conexiones#supabase' },
-    { nombre: 'Mercado Pago', ok: con.mercadopago, href: '/conexiones#mercadopago' },
-    { nombre: 'Meta Ads', ok: con.meta, href: '/conexiones#meta' },
-  ];
+  const hoy = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: ZONA }).format(new Date());
+
+  const hayMensuales = d.apps.some((a) => a.tipo === 'mensual');
+  const suscripcionesActivas = d.licencias.filter((l) => l.estado === 'activa' && l.pago_id?.startsWith('suscripcion:')).length;
+
+  // apps a la venta primero, después las que tuvieron ventas, después el resto
+  const apps = [...d.apps].sort((a, b) => Number(b.activa) - Number(a.activa) || a.nombre.localeCompare(b.nombre, 'es'));
+
   const revisar = [
     r.pagosSinLicencia.length > 0 && {
       texto: `${r.pagosSinLicencia.length} ${r.pagosSinLicencia.length === 1 ? 'pago aprobado sin licencia' : 'pagos aprobados sin licencia'}`,
       href: '/pagos?revisar=sin-licencia',
     },
-    r.pagosPendientes > 0 && { texto: `${r.pagosPendientes} pagos pendientes`, href: '/pagos?estado=pendiente' },
-    d.eventos.some((e) => e.tipo === 'webhook_error') && {
-      texto: 'Errores del webhook de Mercado Pago',
-      href: '/conexiones#mercadopago',
-    },
+    r.pagosPendientes > 0 && { texto: `${r.pagosPendientes} ${r.pagosPendientes === 1 ? 'pago pendiente' : 'pagos pendientes'}`, href: '/pagos?estado=pendiente' },
+    d.eventos.some((e) => e.tipo === 'webhook_error') && { texto: 'Errores del webhook de Mercado Pago', href: '/conexiones#mercadopago' },
+    d.eventos.slice(0, 20).some((e) => e.tipo === 'mail_error') && { texto: 'Un mail de compra no salió', href: '/conexiones#mail' },
+    ...d.apps
+      .filter((a) => a.activa && (precioVenta(a) <= 0 || !a.url))
+      .map((a) => ({ texto: `${a.nombre}: activa pero le falta ${precioVenta(a) <= 0 ? 'precio' : 'link'}`, href: `/apps/${a.id}` })),
   ].filter(Boolean) as { texto: string; href: string }[];
 
-  // Guía mientras el panel está vacío: desaparece cuando entra el primer pago.
-  const appLista = d.apps.find((a) => a.activa && precioVenta(a) > 0 && a.url);
-  const pasos = [
-    { titulo: 'Creá tu primera app', texto: 'Nombre, identificador y una línea de qué resuelve.', hecho: d.apps.length > 0, href: '/apps/nueva' },
-    {
-      titulo: 'Dejala lista para vender',
-      texto: 'Precio, link de la app y activa. Ahí el checkout ya la cobra.',
-      hecho: Boolean(appLista),
-      href: appLista ? `/apps/${appLista.id}` : d.apps[0] ? `/apps/${d.apps[0].id}` : '/apps',
-    },
-    {
-      titulo: 'Conectá el mail de compra',
-      texto: 'SMTP_USER y SMTP_PASS en Netlify: el "Ya es tuya" sale solo.',
-      hecho: con.smtp,
-      href: '/conexiones#mail',
-    },
-    { titulo: 'Recibí la primera venta', texto: 'La licencia y el mail salen solos. La ves en Compradores.', hecho: d.pagos.some((p) => p.estado === 'aprobado'), href: '/compradores' },
+  const conexiones = [
+    { nombre: 'Base de datos', ok: con.supabase && !d.aviso, href: '/conexiones#supabase' },
+    { nombre: 'Mercado Pago', ok: con.mercadopago && con.mercadopagoSecret, href: '/conexiones#mercadopago' },
+    { nombre: 'Mail de compra', ok: con.smtp, href: '/conexiones#mail' },
+    { nombre: 'Meta Ads', ok: con.meta, href: '/conexiones#meta' },
   ];
-  const mostrarPasos = !isDemo && !pasos.every((p) => p.hecho);
 
   return (
     <div className="pagina">
-      <Encabezado
-        etiqueta="// resumen"
-        titulo="Centro de mando."
-        bajada={isDemo ? 'Estás viendo datos de ejemplo. Conectá Supabase en Conexiones para ver los tuyos.' : undefined}
-      >
-        <Link href="/compradores/dar" className="btn btn--borde">
-          Dar licencia
-        </Link>
-        <Link href="/apps/nueva" className="btn btn--negro">
-          Nueva app
-        </Link>
-      </Encabezado>
+      <div className="pagina__head">
+        <div>
+          <h1 className="titulo">
+            {saludo()}
+            {nombre ? `, ${nombre}` : ''}.
+          </h1>
+          <p className="bajada">
+            {hoy.charAt(0).toUpperCase() + hoy.slice(1)}.{' '}
+            {isDemo
+              ? 'Estás viendo datos de ejemplo.'
+              : r.ventasMes
+                ? `Este mes van ${numero(r.ventasMes)} ${r.ventasMes === 1 ? 'venta' : 'ventas'} por ${plata(r.ingresosMes)}.`
+                : 'Este mes todavía no entró ninguna venta.'}
+          </p>
+        </div>
+        <div className={styles.acciones}>
+          <Link href="/compradores/dar" className="btn btn--borde">
+            Dar licencia
+          </Link>
+          <Link href="/apps/nueva" className="btn btn--negro">
+            Nueva app
+          </Link>
+        </div>
+      </div>
 
       {d.aviso && (
         <p className="aviso aviso--error" role="alert">
@@ -76,144 +107,148 @@ export default async function ResumenPage() {
         </p>
       )}
 
-      {mostrarPasos && (
-        <section className="bloque" aria-labelledby="t-pasos">
-          <div className="bloque__head">
-            <h2 id="t-pasos" className="bloque__titulo">
-              Primeros pasos
-            </h2>
-            <p className="bloque__sub">
-              {pasos.filter((p) => p.hecho).length} de {pasos.length}
-            </p>
+      <section className={`bloque ${styles.cifras}`} aria-label="Números de este mes">
+        <div>
+          <p className={styles.cifraLabel}>Ingresos del mes</p>
+          <p className={styles.cifra}>{plata(r.ingresosMes)}</p>
+          <Delta v={variacion(r.ingresosMes, r.ingresosMesAnterior)} />
+        </div>
+        <div>
+          <p className={styles.cifraLabel}>Ventas del mes</p>
+          <p className={styles.cifra}>{numero(r.ventasMes)}</p>
+          <Delta v={variacion(r.ventasMes, r.ventasMesAnterior)} />
+        </div>
+        <div>
+          <p className={styles.cifraLabel}>Licencias activas</p>
+          <p className={styles.cifra}>{numero(r.licenciasActivas)}</p>
+          <span className={styles.delta}>{r.licenciasManuales ? `${numero(r.licenciasManuales)} dadas a mano` : 'en todas las apps'}</span>
+        </div>
+        {hayMensuales ? (
+          <div>
+            <p className={styles.cifraLabel}>Suscripciones al día</p>
+            <p className={styles.cifra}>{numero(suscripcionesActivas)}</p>
+            <span className={styles.delta}>apps mensuales</span>
           </div>
-          <ol className={styles.pasos}>
-            {pasos.map((p, i) => (
-              <li key={p.titulo} data-hecho={p.hecho}>
-                <Link href={p.href} className={styles.paso}>
-                  <span className={styles.pasoNum} aria-hidden="true">
-                    {p.hecho ? '✓' : String(i + 1).padStart(2, '0')}
-                  </span>
-                  <span className={styles.pasoTitulo}>
-                    {p.titulo}
-                    <span className="sr-only">{p.hecho ? ' (hecho)' : ' (pendiente)'}</span>
-                  </span>
-                  <span className={styles.pasoTexto}>{p.texto}</span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-
-      <section aria-label="Números del mes" className="grilla grilla--kpis">
-        <Kpi label="Ingresos del mes" valor={plata(r.ingresosMes)} variacion={variacion(r.ingresosMes, r.ingresosMesAnterior)} destacado />
-        <Kpi label="Ventas del mes" valor={numero(r.ventasMes)} variacion={variacion(r.ventasMes, r.ventasMesAnterior)} />
-        <Kpi
-          label="Ticket promedio"
-          valor={r.ventasMes ? plata(r.ticketMes) : '—'}
-          variacion={r.ventasMes ? variacion(r.ticketMes, r.ticketMesAnterior) : undefined}
-        />
-        <Kpi
-          label="Licencias activas"
-          valor={numero(r.licenciasActivas)}
-          detalle={r.licenciasManuales ? `${r.licenciasManuales} dadas a mano` : 'en total'}
-        />
+        ) : (
+          <div>
+            <p className={styles.cifraLabel}>Ticket promedio</p>
+            <p className={styles.cifra}>{r.ventasMes ? plata(r.ticketMes) : '—'}</p>
+            <span className={styles.delta}>este mes</span>
+          </div>
+        )}
       </section>
 
-      <div className="grilla grilla--principal">
-        <section className="bloque" aria-labelledby="t-ingresos">
-          <div className="bloque__head">
-            <h2 id="t-ingresos" className="bloque__titulo">
-              Ingresos por mes
-            </h2>
-            <p className="bloque__sub">últimos 12 meses</p>
-          </div>
-          <GraficoLinea
-            titulo="Ingresos por mes"
-            puntos={serie.map((p) => ({ label: mesCorto(p.mes), valor: p.ingresos }))}
-            vacio="Cuando entre la primera venta, acá vas a ver cuánto ingresa cada mes."
-          />
-        </section>
-
-        <section className="bloque" aria-labelledby="t-actividad">
-          <div className="bloque__head">
-            <h2 id="t-actividad" className="bloque__titulo">
-              Actividad
-            </h2>
-            <p className="bloque__sub">lo último</p>
-          </div>
-          {d.eventos.length ? (
-            <ol className={styles.actividad}>
-              {d.eventos.slice(0, 8).map((e) => (
-                <li key={e.id}>
-                  <span className={styles.punto} data-tipo={e.tipo.split('_')[0]} aria-hidden="true" />
-                  <span className={styles.evento}>{e.descripcion}</span>
-                  <time className={styles.cuando} dateTime={e.created_at}>
-                    {hace(e.created_at)}
-                  </time>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="bloque__sub">Todavía no hay movimiento.</p>
-          )}
-        </section>
-      </div>
-
-      <div className="grilla grilla--2">
+      <div className={styles.grilla}>
         <section className="bloque" aria-labelledby="t-apps">
           <div className="bloque__head">
             <h2 id="t-apps" className="bloque__titulo">
-              Ventas por app
+              Apps
             </h2>
             <Link href="/apps" className="bloque__sub">
-              este mes · ver apps
+              Ver todas
             </Link>
           </div>
           {apps.length ? (
-            <BarrasHorizontales
-              formato={numero}
-              filas={apps
-                .sort((a, b) => b.ventas - a.ventas || b.ingresos - a.ingresos)
-                .map((a) => ({
-                  label: a.app.nombre,
-                  valor: a.ventas,
-                  detalle: `${plata(a.ingresos)} · ${numero(totalApps.find((t) => t.app.id === a.app.id)?.ventas ?? 0)} en total`,
-                  color: colorDeApp(a.app.id, d.apps),
-                }))}
-            />
+            <ul className={styles.apps}>
+              {apps.map((app) => {
+                const mes = delMes.find((x) => x.app.id === app.id);
+                const total = totales.find((x) => x.app.id === app.id);
+                const precio = precioVenta(app);
+                return (
+                  <li key={app.id}>
+                    <Link href={`/apps/${app.id}`} className={styles.app}>
+                      <span className={styles.swatch} style={{ background: colorDeApp(app.id, d.apps) }} aria-hidden="true" />
+                      <span className={styles.appNombre}>
+                        <strong>{app.nombre}</strong>
+                        <span>
+                          {precio > 0 ? `${plata(precio)}${app.tipo === 'mensual' ? ' por mes' : ''}` : 'sin precio'} ·{' '}
+                          {app.tipo === 'mensual' ? 'suscripción' : 'pago único'}
+                        </span>
+                      </span>
+                      <span className={styles.appDato}>
+                        <strong>{numero(mes?.ventas ?? 0)}</strong>
+                        <span>este mes</span>
+                      </span>
+                      <span className={styles.appDato}>
+                        <strong>{numero(total?.licenciasActivas ?? 0)}</strong>
+                        <span>licencias</span>
+                      </span>
+                      <span className={styles.appDato}>
+                        <strong>{plata(total?.ingresos ?? 0)}</strong>
+                        <span>en total</span>
+                      </span>
+                      <span className={styles.appEstado}>
+                        <ChipApp app={app} />
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           ) : (
-            <p className="bloque__sub">Cargá tu primera app para ver sus números.</p>
+            <div className="vacio">
+              <p className="vacio__titulo">Todavía no hay apps.</p>
+              <p>Cargá la primera con su precio y su link, y el checkout ya la puede cobrar.</p>
+              <Link href="/apps/nueva" className="btn btn--negro btn--chico">
+                Crear la primera app
+              </Link>
+            </div>
           )}
         </section>
 
-        <section className="bloque" aria-labelledby="t-estado">
-          <div className="bloque__head">
-            <h2 id="t-estado" className="bloque__titulo">
-              Estado
-            </h2>
-          </div>
-          <ul className={styles.conexiones}>
-            {conexiones.map((c) => (
-              <li key={c.nombre}>
-                <Link href={c.href}>{c.nombre}</Link>
-                <span className={`chip ${c.ok ? 'chip--ok' : 'chip--alerta'}`}>{c.ok ? 'conectado' : 'sin conectar'}</span>
-              </li>
-            ))}
-          </ul>
-          <h3 className={styles.subtitulo}>Para revisar</h3>
-          {revisar.length ? (
-            <ul className={styles.revisar}>
-              {revisar.map((x) => (
-                <li key={x.href}>
-                  <Link href={x.href}>{x.texto}</Link>
+        <div className={styles.columna}>
+          <section className="bloque" aria-labelledby="t-revisar">
+            <div className="bloque__head">
+              <h2 id="t-revisar" className="bloque__titulo">
+                Para revisar
+              </h2>
+            </div>
+            {revisar.length ? (
+              <ul className={styles.revisar}>
+                {revisar.map((x) => (
+                  <li key={x.texto}>
+                    <Link href={x.href}>{x.texto}</Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.tranqui}>Nada pendiente. Todo en orden.</p>
+            )}
+            <ul className={styles.conexiones} aria-label="Conexiones">
+              {conexiones.map((c) => (
+                <li key={c.nombre}>
+                  <Link href={c.href}>
+                    <span className={styles.punto} data-ok={c.ok} aria-hidden="true" />
+                    {c.nombre}
+                    <span className="sr-only">{c.ok ? ': conectado' : ': sin conectar'}</span>
+                  </Link>
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="bloque__sub">Nada pendiente. Todo en orden.</p>
-          )}
-        </section>
+          </section>
+
+          <section className="bloque" aria-labelledby="t-actividad">
+            <div className="bloque__head">
+              <h2 id="t-actividad" className="bloque__titulo">
+                Actividad
+              </h2>
+            </div>
+            {d.eventos.length ? (
+              <ol className={styles.actividad}>
+                {d.eventos.slice(0, 7).map((e) => (
+                  <li key={e.id}>
+                    <span className={styles.evento}>{e.descripcion}</span>
+                    <time className={styles.cuando} dateTime={e.created_at}>
+                      {hace(e.created_at)}
+                    </time>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className={styles.tranqui}>Todavía no hay movimiento. Las ventas, licencias y avisos aparecen acá.</p>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );

@@ -3,20 +3,22 @@
   place-items: center;
   min-height: 100svh;
   padding: 1.5rem;
-  background: var(--negro);
+  background: var(--crema-panel);
 }
 
 .caja {
-  width: min(100%, 420px);
-  padding: clamp(1.5rem, 5vw, 2.5rem);
+  width: min(100%, 400px);
+  padding: clamp(1.5rem, 5vw, 2.25rem);
+  border: 1px solid var(--linea-clara);
   border-radius: var(--r-block);
-  background: var(--crema);
+  background: var(--blanco-hueso);
+  box-shadow: 0 12px 32px -16px rgba(20, 18, 16, 0.18);
 }
 
 .titulo {
-  margin: 1.5rem 0 1.25rem;
-  font-size: 2.5rem;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.045em;
+  margin: 1.75rem 0 1.25rem;
+  font-size: 1.75rem;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
 }

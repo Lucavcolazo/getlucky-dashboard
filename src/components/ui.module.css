@@ -13,21 +13,22 @@
 }
 
 .kpiLabel {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  color: var(--texto-suave);
-}
-
-:global(.bloque--negro) .kpiLabel {
-  color: var(--texto-sobre-negro);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--apagado-claro);
 }
 
 .kpiValor {
-  font-size: clamp(1.75rem, 2.6vw, 2.25rem);
-  font-weight: 800;
-  line-height: 1.05;
-  letter-spacing: -0.04em;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
+}
+
+/* la métrica principal: solo un acento de color en el valor */
+.kpi[data-destacado] .kpiValor {
+  color: var(--naranja-hueso);
 }
 
 .delta {
@@ -44,8 +45,6 @@
 .delta[data-tono='malo'] { color: var(--error); }
 .delta[data-tono='neutro'] { color: var(--apagado-claro); }
 
-:global(.bloque--negro) .delta[data-tono='bueno'] { color: #7fd18c; }
-:global(.bloque--negro) .delta[data-tono='malo'] { color: #ff9d8a; }
 
 .periodo {
   font-family: var(--font-mono);
@@ -54,9 +53,6 @@
   color: var(--apagado-claro);
 }
 
-:global(.bloque--negro) .periodo {
-  color: var(--apagado-oscuro);
-}
 
 /* ---------- barras horizontales ---------- */
 
@@ -96,7 +92,7 @@
 }
 
 .barraPista {
-  height: 10px;
+  height: 6px;
   border-radius: 4px;
   background: var(--neutro-fondo);
   overflow: hidden;

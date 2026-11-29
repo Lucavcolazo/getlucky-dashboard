@@ -10,21 +10,23 @@ import styles from './panel.module.css';
 export const dynamic = 'force-dynamic';
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
+  let usuario: string | null = null;
   if (!isDemo) {
     const sb = await supabaseServer();
     const {
       data: { user },
     } = await sb.auth.getUser();
     if (!user) redirect('/login');
+    usuario = user.email ?? null;
 
-    // Solo entra un mail: ADMIN_EMAIL. Los compradores tienen usuario en el mismo
+    // Solo entran los mails de ADMIN_EMAIL. Los compradores tienen usuario en el mismo
     // Supabase (para las microapps), así que este control es el que los deja afuera.
     // Además el mail tiene que estar en la tabla admins: es lo que usan las reglas de la base.
     let motivo: React.ReactNode = null;
     if (!mailAdmin()) {
       motivo = (
         <>
-          Falta la variable <code>ADMIN_EMAIL</code> en el servidor. Cargala con tu mail y volvé a publicar.
+          Falta la variable <code>ADMIN_EMAIL</code> en el servidor. Cargala con los mails de quienes entran (separados por coma) con <code>npx wrangler secret put ADMIN_EMAIL</code>.
         </>
       );
     } else if (!esMailAdmin(user.email)) {
@@ -55,7 +57,6 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     if (motivo) {
       return (
         <main className={styles.sinAcceso}>
-          <p className="etiqueta">// sin acceso</p>
           <h1 className="titulo">Tu cuenta no tiene permiso.</h1>
           <p className="bajada">{motivo}</p>
           <form action={cerrarSesion}>
@@ -70,7 +71,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
 
   return (
     <div className={styles.panel}>
-      <Sidebar demo={isDemo} suscripciones={suscripcionesActivas} salir={cerrarSesion} />
+      <Sidebar demo={isDemo} suscripciones={suscripcionesActivas} salir={cerrarSesion} usuario={usuario} />
       <main className={styles.contenido} id="contenido">
         {children}
       </main>

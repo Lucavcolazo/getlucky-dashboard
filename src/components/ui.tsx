@@ -5,13 +5,13 @@ import { ESTADOS_LICENCIA, ESTADOS_PAGO, ESTADOS_SUSCRIPCION, precioVenta } from
 import styles from './ui.module.css';
 
 export function Encabezado({
-  etiqueta,
   titulo,
   bajada,
   chico = false,
   children,
 }: {
-  etiqueta: string;
+  /** se acepta por compatibilidad; ya no se muestra (el título habla solo) */
+  etiqueta?: string;
   titulo: string;
   bajada?: string;
   /** títulos largos, como un mail */
@@ -21,7 +21,6 @@ export function Encabezado({
   return (
     <div className="pagina__head">
       <div>
-        <p className="etiqueta">{etiqueta}</p>
         <h1 className={chico ? 'titulo titulo--chico' : 'titulo'}>{titulo}</h1>
         {bajada && <p className="bajada">{bajada}</p>}
       </div>
@@ -65,7 +64,7 @@ export function Kpi({
     );
   }
   return (
-    <div className={`bloque ${destacado ? 'bloque--negro sobre-negro' : ''} ${styles.kpi}`}>
+    <div className={`bloque ${styles.kpi}`} data-destacado={destacado || undefined}>
       <p className={styles.kpiLabel}>{label}</p>
       <p className={styles.kpiValor}>{valor}</p>
       {delta}
