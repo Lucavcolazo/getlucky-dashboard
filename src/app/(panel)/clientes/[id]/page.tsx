@@ -111,7 +111,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
             <p className="bloque__sub">Sin suscripciones todavía.</p>
           )}
           <h3 className="etiqueta" style={{ margin: '1.5rem 0 0.75rem' }}>
-            // agregar suscripción
+            Agregar suscripción
           </h3>
           <FormSuscripcion clienteId={c.id} apps={d.apps} />
         </section>
@@ -195,7 +195,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
           <p className="bloque__sub">Sin pagos todavía.</p>
         )}
         <h3 className="etiqueta" style={{ margin: '1.5rem 0 0.75rem' }}>
-          // registrar pago a mano
+          Registrar pago a mano
         </h3>
         <FormPago
           opciones={subs

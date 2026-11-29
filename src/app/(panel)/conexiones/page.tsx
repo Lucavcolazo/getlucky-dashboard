@@ -130,7 +130,7 @@ export default async function ConexionesPage() {
           </Paso>
         </ol>
         <div>
-          <p className="etiqueta">// a mano en supabase (no se puede chequear desde acá)</p>
+          <p className="etiqueta">A mano en Supabase (no se puede chequear desde acá)</p>
           <ul className={styles.lista}>
             <li>
               Authentication &gt; URL Configuration &gt; Redirect URLs: la URL de cada microapp, para el login con código o link mágico.
@@ -160,7 +160,7 @@ export default async function ConexionesPage() {
         {token && <EstadoTokenMp t={token} />}
 
         <div className={styles.webhook}>
-          <p className="etiqueta">url del webhook</p>
+          <p className="etiqueta">URL del webhook</p>
           <div className={styles.webhookFila}>
             <code>{webhook}</code>
             <Copiar texto={webhook} />
@@ -196,7 +196,7 @@ export default async function ConexionesPage() {
         </p>
         {erroresWebhook.length > 0 && (
           <div>
-            <p className="etiqueta">// últimos errores del webhook</p>
+            <p className="etiqueta">Últimos errores del webhook</p>
             <ul className={styles.lista}>
               {erroresWebhook.map((e) => (
                 <li key={e.id}>
@@ -232,7 +232,7 @@ export default async function ConexionesPage() {
         </ol>
         {erroresMail.length > 0 && (
           <div>
-            <p className="etiqueta">// últimos mails que no salieron</p>
+            <p className="etiqueta">Últimos mails que no salieron</p>
             <ul className={styles.lista}>
               {erroresMail.map((e) => (
                 <li key={e.id}>

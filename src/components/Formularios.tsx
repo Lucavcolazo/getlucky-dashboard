@@ -62,65 +62,89 @@ function Mensaje({ r }: { r: Resultado }) {
 
 export function FormApp({ app, suscripciones = false }: { app?: App; suscripciones?: boolean }) {
   const [r, accion] = useActionState(guardarApp, {});
+  const [tipo, setTipo] = useState<'unico' | 'mensual'>(suscripciones && app?.tipo === 'mensual' ? 'mensual' : 'unico');
+  const mensual = tipo === 'mensual';
   return (
     <form action={accion} className="form">
       {app && <input type="hidden" name="id" value={app.id} />}
       <div className="form__fila">
         <div className="campo">
-          <label htmlFor="nombre">nombre</label>
+          <label htmlFor="nombre">Nombre</label>
           <input id="nombre" name="nombre" defaultValue={app?.nombre} required />
         </div>
         <div className="campo">
-          <label htmlFor="precio">precio, pago único (ARS)</label>
-          <input id="precio" name="precio" inputMode="decimal" defaultValue={app?.precio ?? ''} required />
+          <label htmlFor="slug">Identificador</label>
+          <input id="slug" name="slug" placeholder="presupuestos" defaultValue={app?.slug ?? ''} pattern="[a-z0-9-]+" />
         </div>
       </div>
+      <p className="campo__ayuda" style={{ marginTop: '-0.5rem' }}>
+        El identificador lo usa la microapp para el checkout y para chequear la licencia: minúsculas, sin espacios ni tildes. Vacío, sale del nombre.
+      </p>
       <div className="campo">
-        <label htmlFor="descripcion">descripción de una línea</label>
+        <label htmlFor="descripcion">Descripción de una línea</label>
         <input id="descripcion" name="descripcion" defaultValue={app?.descripcion} />
       </div>
-      <div className="form__fila">
-        <div className="campo">
-          <label htmlFor="slug">identificador</label>
-          <input id="slug" name="slug" placeholder="presupuestos" defaultValue={app?.slug ?? ''} pattern="[a-z0-9-]+" />
-          <p className="campo__ayuda">
-            La microapp lo manda al checkout y lo usa para chequear la licencia. Sin espacios ni tildes. Vacío: sale del nombre.
-          </p>
-        </div>
-        <div className="campo">
-          <label htmlFor="url">link de la app</label>
-          <input id="url" name="url" type="url" placeholder="https://" defaultValue={app?.url ?? ''} />
-          <p className="campo__ayuda">Ahí vuelve el comprador después de pagar y ahí lo lleva el mail de compra. Solo esta URL puede usar el checkout.</p>
-        </div>
+      <div className="campo">
+        <label htmlFor="url">Link de la app</label>
+        <input id="url" name="url" type="url" placeholder="https://" defaultValue={app?.url ?? ''} />
+        <p className="campo__ayuda">Ahí vuelve el comprador después de pagar y ahí lo lleva el mail. Solo esa dirección puede usar el checkout.</p>
       </div>
+      <div className="form__fila">
+        {suscripciones && (
+          <div className="campo">
+            <label htmlFor="tipo">Cómo se cobra</label>
+            <select id="tipo" name="tipo" value={tipo} onChange={(e) => setTipo(e.target.value === 'mensual' ? 'mensual' : 'unico')}>
+              <option value="unico">Pago único</option>
+              <option value="mensual">Suscripción mensual</option>
+            </select>
+          </div>
+        )}
+        {mensual ? (
+          <div className="campo">
+            <label htmlFor="precio_mensual">Precio por mes</label>
+            <span className="con-pesos">
+              <input id="precio_mensual" name="precio_mensual" inputMode="decimal" defaultValue={app?.precio_mensual || ''} required />
+            </span>
+          </div>
+        ) : (
+          <div className="campo">
+            <label htmlFor="precio">Precio</label>
+            <span className="con-pesos">
+              <input id="precio" name="precio" inputMode="decimal" defaultValue={app?.precio || ''} required />
+            </span>
+          </div>
+        )}
+      </div>
+      {/* el precio que no se usa viaja igual, para no pisarlo al guardar */}
+      {mensual ? (
+        <input type="hidden" name="precio" value={app?.precio ?? 0} />
+      ) : (
+        suscripciones && <input type="hidden" name="precio_mensual" value={app?.precio_mensual ?? 0} />
+      )}
+      {mensual && (
+        <p className="campo__ayuda" style={{ marginTop: '-0.5rem' }}>
+          El checkout crea la suscripción a nombre de quien entra a la app, y la licencia se corta sola si deja de pagar.
+        </p>
+      )}
+      {mensual ? (
+        <details className="avanzado">
+          <summary>Plan de Mercado Pago (opcional)</summary>
+          <div className="campo">
+            <label htmlFor="mp_plan_id">Id del plan</label>
+            <input id="mp_plan_id" name="mp_plan_id" defaultValue={app?.mp_plan_id ?? ''} />
+            <p className="campo__ayuda">Solo para suscripciones hechas con el link del plan. Las que arranca la app no lo necesitan.</p>
+          </div>
+        </details>
+      ) : (
+        suscripciones && <input type="hidden" name="mp_plan_id" value={app?.mp_plan_id ?? ''} />
+      )}
       <label className="check">
         <input type="checkbox" name="activa" defaultChecked={app?.activa ?? false} />
         <span>
           <strong>Activa: se puede comprar</strong>
-          <span className="campo__ayuda">Necesita precio y link de la app.</span>
+          <span className="campo__ayuda">Necesita {mensual ? 'precio por mes' : 'precio'} y link de la app.</span>
         </span>
       </label>
-      {suscripciones && (
-        <div className="form__fila">
-          <div className="campo">
-            <label htmlFor="tipo">cómo se cobra</label>
-            <select id="tipo" name="tipo" defaultValue={app?.tipo ?? 'unico'}>
-              <option value="unico">Pago único</option>
-              <option value="mensual">Suscripción mensual</option>
-            </select>
-            <p className="campo__ayuda">Mensual: el checkout crea la suscripción y la licencia se corta sola si deja de pagar.</p>
-          </div>
-          <div className="campo">
-            <label htmlFor="precio_mensual">precio por mes (suscripción)</label>
-            <input id="precio_mensual" name="precio_mensual" inputMode="decimal" defaultValue={app?.precio_mensual ?? ''} />
-          </div>
-          <div className="campo">
-            <label htmlFor="mp_plan_id">plan de Mercado Pago (opcional)</label>
-            <input id="mp_plan_id" name="mp_plan_id" defaultValue={app?.mp_plan_id ?? ''} />
-            <p className="campo__ayuda">Solo para suscripciones hechas con el link del plan. Las del checkout de la app no lo necesitan.</p>
-          </div>
-        </div>
-      )}
       <Mensaje r={r} />
       <div>
         <Enviar>{app ? 'Guardar cambios' : 'Crear app'}</Enviar>
@@ -186,7 +210,9 @@ export function FormDarLicencia({ apps, email, appId }: { apps: App[]; email?: s
       <div className="form__fila">
         <div className="campo">
           <label htmlFor="dl-monto">cobrado por fuera (opcional)</label>
-          <input id="dl-monto" name="monto" inputMode="decimal" placeholder="0" />
+          <span className="con-pesos">
+            <input id="dl-monto" name="monto" inputMode="decimal" placeholder="0" />
+          </span>
           <p className="campo__ayuda">Si te pagó por transferencia, poné el monto y entra en Pagos. Para pilotos o regalos, dejalo vacío.</p>
         </div>
         <div className="campo">
@@ -391,7 +417,9 @@ export function FormSuscripcion({ clienteId, apps }: { clienteId: string; apps: 
         </div>
         <div className="campo">
           <label htmlFor="precio_sub">precio por mes</label>
-          <input id="precio_sub" name="precio_mensual" inputMode="decimal" key={appId} defaultValue={precio} required />
+          <span className="con-pesos">
+            <input id="precio_sub" name="precio_mensual" inputMode="decimal" key={appId} defaultValue={precio} required />
+          </span>
         </div>
         <div className="campo">
           <label htmlFor="inicio">desde</label>
@@ -434,7 +462,9 @@ export function FormPago({
       <div className="form__fila">
         <div className="campo">
           <label htmlFor="monto">monto (ARS)</label>
-          <input id="monto" name="monto" inputMode="decimal" key={subId} defaultValue={monto} required />
+          <span className="con-pesos">
+            <input id="monto" name="monto" inputMode="decimal" key={subId} defaultValue={monto} required />
+          </span>
         </div>
         <div className="campo">
           <label htmlFor="metodo">método</label>

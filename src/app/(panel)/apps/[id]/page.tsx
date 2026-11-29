@@ -83,7 +83,7 @@ export default async function AppPage({ params }: { params: Promise<{ id: string
           </h2>
           <ChipApp app={app} />
         </div>
-        <div style={{ display: 'grid', gap: '1rem' }}>
+        <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'minmax(0, 1fr)' }}>
           <p className="bajada" style={{ marginTop: 0 }}>
             La app pide el mail del comprador y llama al checkout. Mercado Pago cobra {plata(precio, app.moneda)}
             {mensual ? ' por mes (suscripción)' : ''}, vuelve{' '}
@@ -103,7 +103,7 @@ export default async function AppPage({ params }: { params: Promise<{ id: string
             </p>
           )}
           <div>
-            <p className="etiqueta">// desde la microapp</p>
+            <p className="campo__ayuda">Desde la microapp</p>
             <pre style={pre}>{`POST ${api}/api/checkout
 { "email": "comprador@mail.com", "app": "${app.slug}" }
 → { "url": "https://www.mercadopago.com.ar/checkout/…" }
@@ -118,7 +118,7 @@ POST ${api}/api/estado-compra
           </div>
           {!isDemo && mp && vendible && (
             <div>
-              <p className="etiqueta">// probar una compra</p>
+              <p className="campo__ayuda">Probar una compra</p>
               <FormCheckoutPrueba appId={app.id} />
             </div>
           )}
@@ -214,7 +214,7 @@ POST ${api}/api/estado-compra
           <FormApp app={app} suscripciones={suscripcionesActivas} />
           {!isDemo && (
             <div style={{ marginTop: '1.75rem', paddingTop: '1.25rem', borderTop: '1px solid var(--linea-clara)', display: 'grid', gap: '0.6rem' }}>
-              <p className="etiqueta">// borrar</p>
+              <h3 style={{ fontSize: '0.9375rem', fontWeight: 600 }}>Borrar la app</h3>
               <p className="campo__ayuda" style={{ margin: 0 }}>
                 Para apps de prueba o que no van a salir. Si solo querés dejar de venderla, desmarcá &quot;Activa&quot;.
               </p>

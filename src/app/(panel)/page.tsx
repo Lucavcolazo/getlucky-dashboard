@@ -61,7 +61,11 @@ export default async function Inicio() {
     },
     r.pagosPendientes > 0 && { texto: `${r.pagosPendientes} ${r.pagosPendientes === 1 ? 'pago pendiente' : 'pagos pendientes'}`, href: '/pagos?estado=pendiente' },
     d.eventos.some((e) => e.tipo === 'webhook_error') && { texto: 'Errores del webhook de Mercado Pago', href: '/conexiones#mercadopago' },
-    d.eventos.slice(0, 20).some((e) => e.tipo === 'mail_error') && { texto: 'Un mail de compra no salió', href: '/conexiones#mail' },
+    // solo los últimos 3 días: un error viejo ya resuelto no queda colgado acá
+    d.eventos.some((e) => e.tipo === 'mail_error' && Date.now() - new Date(e.created_at).getTime() < 3 * 86400000) && {
+      texto: 'Un mail de compra no salió',
+      href: '/conexiones#mail',
+    },
     ...d.apps
       .filter((a) => a.activa && (precioVenta(a) <= 0 || !a.url))
       .map((a) => ({ texto: `${a.nombre}: activa pero le falta ${precioVenta(a) <= 0 ? 'precio' : 'link'}`, href: `/apps/${a.id}` })),
