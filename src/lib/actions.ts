@@ -6,7 +6,8 @@ import { errorSiNoEsAdmin, esMailAdmin, mailAdmin } from './auth';
 import { config, isDemo, suscripcionesActivas } from './config';
 import { darLicencia, normalizarMail, revocarLicenciaPorId } from './licencias';
 import { enviarCompraConfirmada } from './correo';
-import { crearCheckout, crearPlan } from './mercadopago';
+import { crearCheckout, crearPlan, crearSuscripcion as crearSuscripcionMp } from './mercadopago';
+import { precioVenta } from './types';
 import { supabaseAdmin } from './supabase/admin';
 import { supabaseServer } from './supabase/server';
 
@@ -162,14 +163,16 @@ export async function crearCheckoutPrueba(_: Resultado & { url?: string }, f: Fo
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Poné un mail válido.' };
 
   const sb = await supabaseServer();
-  const { data: app } = await sb.schema('core').from('apps').select('slug, nombre, precio, moneda, url').eq('id', id).single();
+  const { data: app } = await sb.schema('core').from('apps').select('slug, nombre, precio, precio_mensual, tipo, moneda, url').eq('id', id).single();
   if (!app) return { error: 'No encontré esa app.' };
-  if (!app.url || Number(app.precio) <= 0) return { error: 'Le falta precio o link de la app.' };
+  const precio = precioVenta(app);
+  if (!app.url || precio <= 0) return { error: 'Le falta precio o link de la app.' };
+  const crear = app.tipo === 'mensual' ? crearSuscripcionMp : crearCheckout;
   try {
-    const pref = await crearCheckout({
+    const pref = await crear({
       slug: app.slug,
       nombre: app.nombre,
-      precio: Number(app.precio),
+      precio,
       moneda: app.moneda ?? 'ARS',
       url: app.url,
       email: normalizarMail(email),

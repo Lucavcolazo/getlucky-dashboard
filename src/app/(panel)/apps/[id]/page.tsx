@@ -9,6 +9,7 @@ import { config, estadoConexiones, isDemo, suscripcionesActivas } from '@/lib/co
 import { getDatos } from '@/lib/data';
 import { fecha, mesCorto, numero, plata } from '@/lib/format';
 import { linkSuscripcion } from '@/lib/mercadopago';
+import { precioVenta } from '@/lib/types';
 import { ventasPorApp, ventasPorMes } from '@/lib/metrics';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -42,7 +43,9 @@ export default async function AppPage({ params }: { params: Promise<{ id: string
   const licencias = d.licencias.filter((l) => l.app === app.slug);
   const mp = estadoConexiones().mercadopago;
   const api = config.appUrl.replace(/\/$/, '');
-  const faltan = [!app.activa && 'activarla', app.precio <= 0 && 'ponerle precio', !app.url && 'cargar el link de la app'].filter(Boolean) as string[];
+  const mensual = app.tipo === 'mensual';
+  const precio = precioVenta(app);
+  const faltan = [!app.activa && 'activarla', precio <= 0 && (mensual ? 'ponerle precio por mes' : 'ponerle precio'), !app.url && 'cargar el link de la app'].filter(Boolean) as string[];
   const vendible = faltan.length === 0;
   const pre: React.CSSProperties = {
     margin: '0.5rem 0',
@@ -82,7 +85,8 @@ export default async function AppPage({ params }: { params: Promise<{ id: string
         </div>
         <div style={{ display: 'grid', gap: '1rem' }}>
           <p className="bajada" style={{ marginTop: 0 }}>
-            La app pide el mail del comprador y llama al checkout. Mercado Pago cobra {plata(app.precio, app.moneda)}, vuelve{' '}
+            La app pide el mail del comprador y llama al checkout. Mercado Pago cobra {plata(precio, app.moneda)}
+            {mensual ? ' por mes (suscripción)' : ''}, vuelve{' '}
             {app.url ? (
               <>
                 a <code>{app.url}</code>
@@ -91,7 +95,7 @@ export default async function AppPage({ params }: { params: Promise<{ id: string
               'al link de la app'
             )}{' '}
             y el webhook crea la licencia <code>{app.slug}</code> y manda el mail de
-            compra.
+            compra.{mensual && ' Si la suscripción se pausa o se cancela, la licencia pasa a vencida.'}
           </p>
           {!vendible && (
             <p className="aviso aviso--info" role="status">
@@ -129,6 +133,12 @@ POST ${api}/api/estado-compra
             </h2>
             <span className={`chip ${app.mp_plan_id ? 'chip--ok' : 'chip--alerta'}`}>{app.mp_plan_id ? 'plan activo' : 'sin plan'}</span>
           </div>
+          {mensual && (
+            <p className="bloque__sub">
+              No hace falta plan: cada suscripción se crea desde la app (&quot;Suscribirme&quot;), a nombre del mail con el que entró. El link del plan sirve
+              solo para compartir por fuera, y ahí la licencia queda a nombre de la cuenta de Mercado Pago que paga.
+            </p>
+          )}
           {app.mp_plan_id ? (
             <LinkCompartir url={linkSuscripcion(app.mp_plan_id)} />
           ) : !isDemo && mp ? (

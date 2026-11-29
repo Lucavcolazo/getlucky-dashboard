@@ -3,6 +3,7 @@ import { ChipApp, Encabezado, Vacio } from '@/components/ui';
 import { colorDeApp } from '@/lib/colores';
 import { getDatos } from '@/lib/data';
 import { numero, plata } from '@/lib/format';
+import { precioVenta } from '@/lib/types';
 import { ventasPorApp } from '@/lib/metrics';
 
 export const metadata = { title: 'Apps' };
@@ -51,7 +52,10 @@ export default async function AppsPage() {
                     <td>
                       <ChipApp app={app} />
                     </td>
-                    <td className="num">{plata(app.precio)}</td>
+                    <td className="num">
+                      {plata(precioVenta(app))}
+                      {app.tipo === 'mensual' ? '/mes' : ''}
+                    </td>
                     <td className="num">{numero(ventas)}</td>
                     <td className="num">{plata(ingresos)}</td>
                     <td className="num">{numero(ventas30)}</td>

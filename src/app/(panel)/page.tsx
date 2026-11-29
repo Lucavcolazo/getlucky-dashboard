@@ -5,6 +5,7 @@ import { colorDeApp } from '@/lib/colores';
 import { estadoConexiones, isDemo } from '@/lib/config';
 import { getDatos } from '@/lib/data';
 import { hace, mesCorto, numero, plata } from '@/lib/format';
+import { precioVenta } from '@/lib/types';
 import { inicioDeMes, resumenVentas, ventasPorApp, ventasPorMes, variacion } from '@/lib/metrics';
 import styles from './resumen.module.css';
 
@@ -35,7 +36,7 @@ export default async function ResumenPage() {
   ].filter(Boolean) as { texto: string; href: string }[];
 
   // Guía mientras el panel está vacío: desaparece cuando entra el primer pago.
-  const appLista = d.apps.find((a) => a.activa && a.precio > 0 && a.url);
+  const appLista = d.apps.find((a) => a.activa && precioVenta(a) > 0 && a.url);
   const pasos = [
     { titulo: 'Creá tu primera app', texto: 'Nombre, identificador y una línea de qué resuelve.', hecho: d.apps.length > 0, href: '/apps/nueva' },
     {

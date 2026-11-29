@@ -3,6 +3,7 @@ import { Encabezado } from '@/components/ui';
 import { config, estadoConexiones, isDemo, suscripcionesActivas } from '@/lib/config';
 import { getDatos } from '@/lib/data';
 import { hace } from '@/lib/format';
+import { precioVenta } from '@/lib/types';
 import { chequearLicencias } from '@/lib/licencias';
 import { verificarToken, type EstadoToken } from '@/lib/mercadopago';
 import { supabaseAdmin } from '@/lib/supabase/admin';
@@ -73,7 +74,7 @@ export default async function ConexionesPage() {
   const d = await getDatos();
   const webhook = `${config.appUrl.replace(/\/$/, '')}/api/webhooks/mercadopago`;
   const ultimoMp = d.eventos.find((e) => e.fuente === 'mercadopago');
-  const appsListas = d.apps.filter((a) => a.activa && a.precio > 0 && a.url).length;
+  const appsListas = d.apps.filter((a) => a.activa && precioVenta(a) > 0 && a.url).length;
   const erroresMail = d.eventos.filter((e) => e.tipo === 'mail_error').slice(0, 3);
   const token = c.mercadopago && !isDemo ? await verificarToken() : null;
   const licencias = c.supabaseServiceRole && !isDemo ? await chequearLicencias(supabaseAdmin()) : null;

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { porcentaje } from '@/lib/format';
 import type { EstadoLicencia, EstadoPago, EstadoSuscripcion } from '@/lib/types';
-import { ESTADOS_LICENCIA, ESTADOS_PAGO, ESTADOS_SUSCRIPCION } from '@/lib/types';
+import { ESTADOS_LICENCIA, ESTADOS_PAGO, ESTADOS_SUSCRIPCION, precioVenta } from '@/lib/types';
 import styles from './ui.module.css';
 
 export function Encabezado({
@@ -89,9 +89,10 @@ const tonoPago: Record<EstadoPago, string> = {
 };
 
 /** Si la app se puede comprar. Activa pero sin precio o sin link: no se puede vender todavía. */
-export const ChipApp = ({ app }: { app: { activa: boolean; precio: number; url: string | null } }) => {
+export const ChipApp = ({ app }: { app: { activa: boolean; precio: number; tipo?: string; precio_mensual?: number; url: string | null } }) => {
   if (!app.activa) return <span className="chip">inactiva</span>;
-  if (app.precio <= 0 || !app.url) return <span className="chip chip--alerta">falta {app.precio <= 0 ? 'precio' : 'link'}</span>;
+  const precio = precioVenta(app);
+  if (precio <= 0 || !app.url) return <span className="chip chip--alerta">falta {precio <= 0 ? 'precio' : 'link'}</span>;
   return <span className="chip chip--ok">a la venta</span>;
 };
 

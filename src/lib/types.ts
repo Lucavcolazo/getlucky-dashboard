@@ -5,6 +5,10 @@ export type MetodoPago = 'mercadopago' | 'transferencia' | 'efectivo' | 'otro';
 export type EstadoLicencia = 'activa' | 'reembolsada' | 'vencida';
 export type TipoApp = 'unico' | 'mensual';
 
+/** Lo que se cobra al vender la app: el precio único, o el mensual si es por suscripción. */
+export const precioVenta = (a: { tipo?: string | null; precio: number; precio_mensual?: number | null }) =>
+  a.tipo === 'mensual' ? Number(a.precio_mensual ?? 0) : Number(a.precio);
+
 /** core.apps: el catálogo de microapps. */
 export interface App {
   id: string;
