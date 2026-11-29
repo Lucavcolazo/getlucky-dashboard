@@ -83,7 +83,12 @@ export async function guardarApp(_: Resultado, f: FormData): Promise<Resultado> 
   if (!nombre) return { error: 'La app necesita un nombre.' };
   if (Number.isNaN(precio) || precio < 0) return { error: 'El precio tiene que ser un número.' };
   if (url && !/^https:\/\/[^\s]+$/.test(url)) return { error: 'El link de la app tiene que empezar con https://' };
-  if (activa && (precio <= 0 || !url)) return { error: 'Para activarla necesita precio y link de la app.' };
+  const tipo = suscripcionesActivas && texto(f, 'tipo') === 'mensual' ? 'mensual' : 'unico';
+  const mensual = numero(f, 'precio_mensual');
+  const precioVenta = tipo === 'mensual' ? mensual : precio;
+  if (activa && (!(precioVenta > 0) || !url)) {
+    return { error: `Para activarla necesita ${tipo === 'mensual' ? 'precio por mes' : 'precio'} y link de la app.` };
+  }
 
   const slug =
     texto(f, 'slug') ??
@@ -92,7 +97,7 @@ export async function guardarApp(_: Resultado, f: FormData): Promise<Resultado> 
 
   const fila: Record<string, unknown> = { nombre, slug, descripcion: texto(f, 'descripcion') ?? '', precio, url, activa };
   if (suscripcionesActivas) {
-    const mensual = numero(f, 'precio_mensual');
+    fila.tipo = tipo;
     if (!Number.isNaN(mensual)) fila.precio_mensual = mensual;
     fila.mp_plan_id = texto(f, 'mp_plan_id');
   }

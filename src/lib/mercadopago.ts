@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { darLicencia, normalizarMail, reembolsarPorPago } from './licencias';
+import { darLicencia, normalizarMail, reembolsarPorPago, sincronizarSuscripcion } from './licencias';
 import { config } from './config';
 import { enviarCompraConfirmada } from './correo';
 import type { EstadoPago, EstadoSuscripcion } from './types';
@@ -81,10 +81,22 @@ export async function verificarToken(): Promise<EstadoToken> {
 /** Referencia del pago: `slug:mail`. El slug no lleva ':' así que se separa por el primero. */
 export const referenciaCompra = (slug: string, email: string) => `${slug}:${email}`;
 
+/**
+ * Referencia de una suscripción: `slug:<mail en base64url>`. Mercado Pago rechaza la '@'
+ * en el external_reference de las suscripciones ("invalid or disallowed content").
+ */
+export const referenciaSuscripcion = (slug: string, email: string) => `${slug}:${Buffer.from(email).toString('base64url')}`;
+
 function leerReferencia(ref: string | null | undefined) {
   const i = ref?.indexOf(':') ?? -1;
   if (!ref || i <= 0) return null;
-  return { app: ref.slice(0, i), email: ref.slice(i + 1) };
+  let email = ref.slice(i + 1);
+  if (!email.includes('@')) {
+    const decodificado = Buffer.from(email, 'base64url').toString('utf8');
+    if (!decodificado.includes('@')) return null;
+    email = decodificado;
+  }
+  return { app: ref.slice(0, i), email };
 }
 
 /**
@@ -122,6 +134,42 @@ export async function crearCheckout(datos: { slug: string; nombre: string; preci
       back_urls: { success: volver('exito'), pending: volver('pendiente'), failure: volver('error') },
       auto_return: 'approved',
       statement_descriptor: 'GETLUCKY',
+    }),
+    cache: 'no-store',
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json?.message ?? `Mercado Pago respondió ${res.status}`);
+  return json as { id: string; init_point: string };
+}
+
+/**
+ * Checkout de una suscripción mensual para UN mail y UNA app: una suscripción sin plan,
+ * pendiente hasta que la persona carga la tarjeta en Mercado Pago.
+ * Como en el pago único, el mail y la app viajan en external_reference (`slug:mail`, con el
+ * mail en base64url porque Mercado Pago no acepta la '@' acá) y el
+ * webhook le da la licencia a ESE mail (el de la cuenta con la que entra a la app).
+ * https://www.mercadopago.com.ar/developers/es/reference/subscriptions/_preapproval/post
+ */
+export async function crearSuscripcion(datos: { slug: string; nombre: string; precio: number; moneda: string; url: string; email: string }) {
+  const token = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+  if (!token) throw new Error('Falta MERCADOPAGO_ACCESS_TOKEN');
+  const volver = new URL(datos.url);
+  volver.searchParams.set('compra', 'exito');
+  const res = await fetch(`${API}/preapproval`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      reason: `${datos.nombre} · getLucky()`,
+      payer_email: datos.email,
+      external_reference: referenciaSuscripcion(datos.slug, datos.email),
+      auto_recurring: {
+        frequency: 1,
+        frequency_type: 'months',
+        transaction_amount: datos.precio,
+        currency_id: datos.moneda,
+      },
+      back_url: volver.toString(),
+      status: 'pending',
     }),
     cache: 'no-store',
   });
@@ -203,6 +251,7 @@ interface Preapproval {
   payer_first_name?: string;
   payer_last_name?: string;
   status: string;
+  external_reference?: string | null;
   preapproval_plan_id?: string;
   reason?: string;
   date_created: string;
@@ -249,16 +298,27 @@ async function clientePorEmail(sb: SupabaseClient, email: string | undefined, no
   return data.id as string;
 }
 
-/** Alta o cambio de estado de una suscripción (preapproval). */
+/**
+ * Alta o cambio de estado de una suscripción (preapproval).
+ * App y mail salen de external_reference (lo que guardó /api/checkout); las
+ * suscripciones viejas por link de plan caen al plan de la app y al mail de quien pagó.
+ * Además de guardarla en suscripciones, pone al día la licencia en core.licencias:
+ * es lo que mira la app para dejar entrar.
+ */
 export async function procesarSuscripcion(sb: SupabaseClient, id: string) {
   const p = await mp<Preapproval>(`/preapproval/${id}`);
   const nombre = [p.payer_first_name, p.payer_last_name].filter(Boolean).join(' ');
-  const cliente_id = await clientePorEmail(sb, p.payer_email, nombre);
-  const { data: app } = p.preapproval_plan_id
-    ? await sb.schema('core').from('apps').select('id, nombre, precio_mensual').eq('mp_plan_id', p.preapproval_plan_id).maybeSingle()
-    : { data: null };
+  const ref = leerReferencia(p.external_reference);
+  const email = normalizarMail(ref?.email || p.payer_email || '') || null;
+  const campos = 'id, slug, nombre, url, precio_mensual';
+  const { data: app } = ref
+    ? await sb.schema('core').from('apps').select(campos).eq('slug', ref.app).maybeSingle()
+    : p.preapproval_plan_id
+      ? await sb.schema('core').from('apps').select(campos).eq('mp_plan_id', p.preapproval_plan_id).maybeSingle()
+      : { data: null };
+  const cliente_id = await clientePorEmail(sb, email ?? undefined, nombre);
 
-  if (!cliente_id || !app) {
+  if (!cliente_id || !app || !email) {
     await sb.from('eventos').insert({
       tipo: 'suscripcion_sin_asignar',
       fuente: 'mercadopago',
@@ -284,10 +344,27 @@ export async function procesarSuscripcion(sb: SupabaseClient, id: string) {
   );
 
   if (!previa || previa.estado !== estado) {
-    const quien = nombre || p.payer_email;
+    const quien = nombre || email;
     const texto =
       estado === 'activa' ? `${quien} se suscribió a ${app.nombre}` : estado === 'cancelada' ? `${quien} canceló ${app.nombre}` : `${quien}: ${app.nombre} quedó ${estado}`;
     await sb.from('eventos').insert({ tipo: `suscripcion_${estado === 'activa' ? 'alta' : estado}`, fuente: 'mercadopago', descripcion: texto });
+  }
+
+  // La licencia: 'pendiente' (todavía no cargó la tarjeta) no cambia nada.
+  if (estado === 'pendiente') return;
+  const { resultado } = await sincronizarSuscripcion(sb, { email, app, preapprovalId: p.id, alDia: estado === 'activa' });
+  if (resultado === 'cortada') await evento(sb, 'licencia_vencida', `${email}: se cortó ${app.nombre} (suscripción ${estado})`);
+  if (resultado === 'creada' || resultado === 'reactivada') {
+    try {
+      await enviarCompraConfirmada({ email, nombreApp: app.nombre, urlApp: app.url ?? config.landingUrl });
+    } catch (e) {
+      const detalle = e instanceof Error ? e.message : String(e);
+      console.error('[webhook mercadopago] mail de suscripción', e);
+      await evento(sb, 'mail_error', `No pude mandar el mail de suscripción a ${email} (${app.nombre}): ${detalle}`).then(
+        () => undefined,
+        () => undefined,
+      );
+    }
   }
 }
 

@@ -2,7 +2,7 @@ export type Origen = 'meta_ads' | 'instagram' | 'referido' | 'organico' | 'otro'
 export type EstadoSuscripcion = 'pendiente' | 'activa' | 'pausada' | 'cancelada';
 export type EstadoPago = 'aprobado' | 'pendiente' | 'rechazado' | 'reembolsado';
 export type MetodoPago = 'mercadopago' | 'transferencia' | 'efectivo' | 'otro';
-export type EstadoLicencia = 'activa' | 'reembolsada';
+export type EstadoLicencia = 'activa' | 'reembolsada' | 'vencida';
 export type TipoApp = 'unico' | 'mensual';
 
 /** core.apps: el catálogo de microapps. */
@@ -121,6 +121,7 @@ export const ESTADOS_PAGO: Record<EstadoPago, string> = {
 export const ESTADOS_LICENCIA: Record<EstadoLicencia, string> = {
   activa: 'activa',
   reembolsada: 'reembolsada',
+  vencida: 'vencida (suscripción cortada)',
 };
 
 export const METODOS_PAGO: Record<MetodoPago, string> = {

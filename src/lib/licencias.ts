@@ -92,6 +92,44 @@ export async function darLicencia(
   return { resultado: 'creada', usuarioNuevo };
 }
 
+/** pago_id de la licencia que nace de una suscripción mensual de Mercado Pago. */
+export const refSuscripcion = (preapprovalId: string) => `suscripcion:${preapprovalId}`;
+
+export type ResultadoSuscripcion = ResultadoLicencia | 'cortada' | 'sin_cambios';
+
+/**
+ * Pone la licencia de una suscripción mensual al día con su estado en Mercado Pago.
+ * - Al día (`activa`): la crea, o la reactiva si estaba vencida. Usa el mismo usuario
+ *   de Auth que cualquier compra (si no existe, lo crea).
+ * - Pausada o cancelada: la pasa a 'vencida'. La app deja de dejar entrar; los datos quedan.
+ * Idempotente: Mercado Pago avisa varias veces el mismo cambio.
+ */
+export async function sincronizarSuscripcion(
+  sb: SupabaseClient,
+  { email, app, preapprovalId, alDia }: { email: string; app: AppLicencia; preapprovalId: string; alDia: boolean },
+): Promise<{ resultado: ResultadoSuscripcion; usuarioNuevo: boolean }> {
+  const ref = refSuscripcion(preapprovalId);
+  const { data: previa, error } = await licencias(sb).select('id, estado').eq('pago_id', ref).maybeSingle();
+  if (error) throw new Error(`No pude leer las licencias: ${error.message}`);
+
+  if (!alDia) {
+    if (previa?.estado !== 'activa') return { resultado: 'sin_cambios', usuarioNuevo: false };
+    const { error: e } = await licencias(sb).update({ estado: 'vencida' }).eq('id', previa.id);
+    if (e) throw new Error(`No pude cortar la licencia: ${e.message}`);
+    return { resultado: 'cortada', usuarioNuevo: false };
+  }
+
+  if (previa) {
+    if (previa.estado === 'activa') return { resultado: 'ya_existia', usuarioNuevo: false };
+    const { error: e } = await licencias(sb).update({ estado: 'activa' }).eq('id', previa.id);
+    if (e) throw new Error(`No pude reactivar la licencia: ${e.message}`);
+    return { resultado: 'reactivada', usuarioNuevo: false };
+  }
+  // Primera vez (o una suscripción nueva de alguien que ya tuvo otra): darLicencia crea el
+  // usuario si hace falta y reactiva la licencia vieja de esa app, ahora con este pago_id.
+  return darLicencia(sb, { email, app, pagoId: ref });
+}
+
 /** Marca como reembolsada la licencia de un pago (cuando Mercado Pago avisa un reembolso). */
 export async function reembolsarPorPago(sb: SupabaseClient, pagoId: string) {
   const { data, error } = await licencias(sb)

@@ -103,13 +103,21 @@ export function FormApp({ app, suscripciones = false }: { app?: App; suscripcion
       {suscripciones && (
         <div className="form__fila">
           <div className="campo">
+            <label htmlFor="tipo">cómo se cobra</label>
+            <select id="tipo" name="tipo" defaultValue={app?.tipo ?? 'unico'}>
+              <option value="unico">Pago único</option>
+              <option value="mensual">Suscripción mensual</option>
+            </select>
+            <p className="campo__ayuda">Mensual: el checkout crea la suscripción y la licencia se corta sola si deja de pagar.</p>
+          </div>
+          <div className="campo">
             <label htmlFor="precio_mensual">precio por mes (suscripción)</label>
             <input id="precio_mensual" name="precio_mensual" inputMode="decimal" defaultValue={app?.precio_mensual ?? ''} />
           </div>
           <div className="campo">
-            <label htmlFor="mp_plan_id">plan de Mercado Pago</label>
+            <label htmlFor="mp_plan_id">plan de Mercado Pago (opcional)</label>
             <input id="mp_plan_id" name="mp_plan_id" defaultValue={app?.mp_plan_id ?? ''} />
-            <p className="campo__ayuda">El id del plan de suscripción. Con esto los cobros se asignan solos a esta app.</p>
+            <p className="campo__ayuda">Solo para suscripciones hechas con el link del plan. Las del checkout de la app no lo necesitan.</p>
           </div>
         </div>
       )}

@@ -72,6 +72,7 @@ export const origenRechazado = (req: NextRequest, permitidos: Set<string>) => {
 
 function ipDe(req: NextRequest) {
   return (
+    req.headers.get('cf-connecting-ip') ??
     req.headers.get('x-nf-client-connection-ip') ??
     req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
     req.headers.get('x-real-ip') ??
@@ -80,8 +81,8 @@ function ipDe(req: NextRequest) {
 }
 
 /**
- * ¿Esta IP sigue dentro del límite para esta ruta? Cuenta en Supabase (las funciones de
- * Netlify no comparten memoria entre sí). La IP se guarda como hash, nunca en texto plano.
+ * ¿Esta IP sigue dentro del límite para esta ruta? Cuenta en Supabase (los Workers de
+ * Cloudflare no comparten memoria entre sí). La IP se guarda como hash, nunca en texto plano.
  * Cada límite es [máximo de consultas, ventana en segundos].
  */
 export async function dentroDelLimite(
@@ -102,7 +103,7 @@ export async function dentroDelLimite(
     });
     // Si el contador falla (por ejemplo, falta la migración 003): el checkout deja pasar
     // para no trabar una compra; el estado de compra frena, para que no sirva para
-    // averiguar mails. El error queda en los logs de Netlify.
+    // averiguar mails. El error queda en los logs del Worker.
     if (error) {
       console.error(`[${ruta}] límite de consultas:`, error.message);
       return siFalla === 'pasar';

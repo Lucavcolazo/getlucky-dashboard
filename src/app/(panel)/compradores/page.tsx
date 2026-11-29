@@ -71,6 +71,7 @@ export default async function CompradoresPage({ searchParams }: { searchParams: 
             <option value="">Todas</option>
             <option value="activa">activa</option>
             <option value="reembolsada">reembolsada</option>
+            <option value="vencida">vencida</option>
           </select>
         </div>
         <div className={styles.botones}>
