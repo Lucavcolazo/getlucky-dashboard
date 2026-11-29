@@ -214,8 +214,8 @@ export default async function ConexionesPage() {
               Mail de compra
             </h2>
             <p className="bloque__sub">
-              El &quot;Ya es tuya&quot; que recibe cada comprador, con <code>emails/compra-confirmada.html</code>. Sale por Gmail desde la
-              cuenta de <code>SMTP_USER</code>.
+              El &quot;Ya es tuya&quot; que recibe cada comprador, con <code>emails/compra-confirmada.ts</code>. Sale desde la cuenta de
+              <code>SMTP_USER</code>: por Brevo si está <code>BREVO_API_KEY</code>, si no por el SMTP de Gmail.
             </p>
           </div>
           <Estado ok={c.smtp} />

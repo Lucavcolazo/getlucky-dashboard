@@ -9,3 +9,9 @@ next-env.d.ts
 .netlify
 .vercel
 .claude/settings.local.json
+
+# Cloudflare
+.open-next/
+.wrangler/
+.dev.vars
+.prod.vars

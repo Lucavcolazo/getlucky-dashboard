@@ -1,4 +1,7 @@
-<!doctype html>
+// Plantilla del mail "Ya es tuya". Vive en el código (no en un .html leído del disco)
+// porque en Cloudflare Workers no hay disco: el archivo no se encuentra.
+// Variables: {{nombre_app}}, {{email}}, {{url_app}} (las completa src/lib/correo.ts).
+const plantilla = `<!doctype html>
 <!-- PLANTILLA PROVISORIA: reemplazala por la definitiva. Variables: {{nombre_app}}, {{email}}, {{url_app}} -->
 <html lang="es">
   <head>
@@ -36,3 +39,6 @@
     </table>
   </body>
 </html>
+`;
+
+export default plantilla;
